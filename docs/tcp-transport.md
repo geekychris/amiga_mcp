@@ -65,6 +65,9 @@ stack under emulation, use a WinUAE configuration with a working TCP/IP setup.
 
 ## Client mode — the Amiga dials home
 
+> Full guide (reconnect details, emulator testing, limitations): see
+> [Client mode](client-mode.md). This section is the short version.
+
 Some setups (notably PPP links via RoadShow, e.g. the NanoMig) put the Amiga
 behind a point-to-point link where **inbound** connections are not reliably
 available — but the Amiga *can* open **outbound** TCP connections to the host.
