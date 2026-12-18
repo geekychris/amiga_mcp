@@ -37,13 +37,19 @@ ULONG serial_get_signal(void);
 BOOL serial_is_open(void);
 
 /* ─── Transport selection ─── */
-#define TRANSPORT_SERIAL 0
-#define TRANSPORT_TCP    1
+#define TRANSPORT_SERIAL       0
+#define TRANSPORT_TCP          1   /* Amiga listens, host connects in */
+#define TRANSPORT_TCP_CLIENT   2   /* host listens (devbench mode="server"),
+                                    * Amiga dials out — `CLIENT <ip:port>` */
 
 extern int g_transport_mode;
 
 /* Transport dispatch layer (transport.c) — main.c and callers use these */
 int   transport_open(int mode, ULONG param);   /* param: serial baud OR tcp port */
+/* Open the dial-out TCP client transport. Separate entry point because the
+ * target needs an IP string as well as a port, which transport_open()'s
+ * single ULONG param cannot carry. */
+int   transport_open_client(const char *ip, ULONG port);
 void  transport_close(void);
 int   transport_write(const char *buf, int len);
 void  transport_start_read(void);
@@ -51,13 +57,22 @@ int   transport_check_read(char *out_byte);
 ULONG transport_get_signal(void);
 BOOL  transport_is_open(void);
 
-/* TCP/bsdsocket backend (net_io.c) */
+/* TCP/bsdsocket backend (net_io.c) — Amiga is the server */
 int   net_open(ULONG port);
 void  net_close(void);
 int   net_write(const char *buf, int len);
 int   net_check_read(char *out_byte);
 ULONG net_get_signal(void);
 BOOL  net_is_open(void);
+
+/* TCP/bsdsocket client backend (net_client_io.c) — Amiga dials out to a
+ * host-side listener (devbench [serial] mode = "server") */
+int   netc_open(const char *ip, ULONG port);
+void  netc_close(void);
+int   netc_write(const char *buf, int len);
+int   netc_check_read(char *out_byte);
+ULONG netc_get_signal(void);
+BOOL  netc_is_open(void);
 
 /* ---- ipc_manager.c ---- */
 int ipc_init(void);

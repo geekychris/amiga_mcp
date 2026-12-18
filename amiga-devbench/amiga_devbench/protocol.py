@@ -1044,7 +1044,7 @@ def parse_message(line: str) -> dict[str, Any] | None:
 
     if msg_type == "SYSINFO":
         # Format: SYSINFO|chipFree|fastFree|chipTotal|fastTotal|execVer|execRev|cpuType|vblankHz[|transport]
-        # transport ("serial" / "tcp") was added in v1.21; absent from older daemons.
+        # transport ("serial" / "tcp" / "tcp-client") was added in v1.21; absent from older daemons.
         msg = {
             "type": "SYSINFO",
             "chipFree": _int(parts[1]) if len(parts) > 1 else 0,

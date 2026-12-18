@@ -181,7 +181,7 @@ fields are pipe-delimited (`|`), maximum 8192 characters per line (`BRIDGE_MAX_L
 | Message | Format | Description |
 |---|---|---|
 | CAPABILITIES | `CAPABILITIES\|version\|protocolLevel\|maxLine\|cmd1,cmd2,...\|platform\|feat1,feat2,...\|prof1,prof2,...` | Daemon capabilities (protocol level 2, see below) |
-| SYSINFO | `SYSINFO\|chipFree\|fastFree\|chipTotal\|fastTotal\|execVer\|execRev\|cpuType\|vblankHz\|transport` | System info; `transport` is `serial` or `tcp` (v1.21+) |
+| SYSINFO | `SYSINFO\|chipFree\|fastFree\|chipTotal\|fastTotal\|execVer\|execRev\|cpuType\|vblankHz\|transport` | System info; `transport` is `serial`, `tcp` or `tcp-client` (client mode, v1.21+) |
 | PROCLIST | `PROCLIST\|count\|id:cmd:status,...` | Tracked process list |
 | PROCSTAT | `PROCSTAT\|id\|command\|status` | Single process status |
 | TAILDATA | `TAILDATA\|path\|hexData` | New data appended to tailed file |

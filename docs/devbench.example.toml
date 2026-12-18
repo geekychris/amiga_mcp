@@ -2,6 +2,13 @@
 # This is a complete configuration, not an overlay on devbench.toml.
 
 [serial]
+# mode: "tcp"    = DevBench connects out to the Amiga's TCP serial port
+#       "server" = client mode: DevBench LISTENS on host:port and the Amiga
+#                  dials in (`amiga-bridge CLIENT <host>:<port>`) — for
+#                  setups where inbound connections to the Amiga are not
+#                  available (PPP/RoadShow). host/port become the bind
+#                  address/port. Connection is unencrypted (see docs).
+#       "pty"    = host-local pseudo-terminal for FS-UAE
 mode = "tcp"
 host = "127.0.0.1"
 port = 1234

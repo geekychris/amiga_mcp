@@ -137,6 +137,7 @@ Choose **one** transport:
 |---|---|---|
 | Emulator serial exposed as TCP | Run `amiga-bridge` in its serial mode; emulator forwards `serial.device` to a host TCP listener | `[serial] mode = "tcp"`, host and port of the emulator's serial listener |
 | Guest TCP/IP network | Run `amiga-bridge TCP 2345` with a working guest socket library | `[serial] mode = "tcp"`, reachable guest IP and port `2345` |
+| Guest with outbound-only networking (PPP/RoadShow) | Run `amiga-bridge CLIENT <host-ip>:1234` — the Amiga dials out | `[serial] mode = "server"`, DevBench binds host/port; see [tcp-transport.md](tcp-transport.md) |
 | FS-UAE PTY | Run `amiga-bridge` in serial mode; FS-UAE uses the PTY symlink | `[serial] mode = "pty"`; start DevBench before FS-UAE |
 
 These TCP endpoints carry different transports. An emulator's **GDB port is

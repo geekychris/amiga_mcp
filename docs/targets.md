@@ -111,6 +111,13 @@ Run >NIL: DH0:AmigaBridge/amiga-bridge TCP 2345
 Confirm the stack is up with `ShowNetStatus` before starting the bridge.
 On this topology **the Amiga listens** and devbench dials in.
 
+If inbound connections to the Amiga are not reliably available (PPP via
+RoadShow, e.g. the NanoMig), flip the direction instead: set
+`mode = "server"` in the profile (host/port become DevBench's bind
+address/port) and run `amiga-bridge CLIENT <devbench-ip>:<port>` on the
+Amiga — it dials out and reconnects with backoff on its own. See
+[tcp-transport.md](tcp-transport.md#client-mode--the-amiga-dials-home).
+
 ### 3. `pi-amikit` — AmiKit inside Amiberry on a Raspberry Pi
 
 ```toml
