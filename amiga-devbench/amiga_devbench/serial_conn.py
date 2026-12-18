@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Chris Collins <chris@hitorro.com>
 
-"""Serial connection to Amiga emulator - PTY and TCP modes."""
+"""Serial connection to Amiga emulator - PTY, TCP and server (client-mode) links."""
 
 from __future__ import annotations
 
@@ -39,7 +39,18 @@ KEEPALIVE_PROBE_COUNT = 3      # kill the socket after 3 unanswered probes
 
 
 class SerialConnection:
-    """Manages connection to Amiga via PTY or TCP."""
+    """Manages connection to the Amiga via PTY, TCP, or server mode.
+
+    Modes:
+      - "tcp":    DevBench connects OUT to the Amiga's TCP serial port
+                  (FS-UAE ``serial_port = tcp://...`` or a real bridge).
+      - "server": DevBench LISTENS; the Amiga dials in with
+                  ``amiga-bridge CLIENT <host>:<port>``. The mirror image
+                  of "tcp", for setups (PPP/Roadshow) where the Amiga can
+                  only make outbound connections. Same read loop, message
+                  handling and watchdog as "tcp" once a client is up.
+      - "pty":    host-local pseudo-terminal for FS-UAE.
+    """
 
     def __init__(
         self,
@@ -61,6 +72,10 @@ class SerialConnection:
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._tcp_task: asyncio.Task | None = None
+
+        # Server mode ("server") state: the listening socket the Amiga
+        # bridge dials into. Non-None while we are listening.
+        self._server: asyncio.AbstractServer | None = None
 
         # PTY state
         self._master_fd: int | None = None
@@ -113,6 +128,8 @@ class SerialConnection:
     async def connect(self) -> None:
         if self._mode == "pty":
             await self.connect_pty()
+        elif self._mode == "server":
+            await self.connect_server()
         else:
             await self.connect_tcp()
 
@@ -160,6 +177,36 @@ class SerialConnection:
         except Exception as e:
             logger.debug("Port conflict check failed: %s", e)
         return None
+
+    def _enable_keepalive(self, writer: asyncio.StreamWriter) -> None:
+        """Enable TCP keepalive on a fresh socket so half-closed connections
+        (peer killed, cable pulled, QEMU exited without FIN) get torn down
+        within seconds instead of the OS default of ~2h. Without this, a hard
+        QEMU kill leaves us waiting on `reader.read()` until the bridge-silence
+        watchdog fires. Shared by connect_tcp() and the server-mode accept
+        path; best-effort, ignored on platforms missing the per-OS knobs."""
+        try:
+            import socket
+            sock = writer.get_extra_info("socket")
+            if sock is not None:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                # Per-OS TCP keepalive knobs — best-effort, ignore
+                # if the platform doesn't expose them.
+                for name, val in (
+                    ("TCP_KEEPIDLE",   KEEPALIVE_IDLE_SEC),
+                    ("TCP_KEEPINTVL",  KEEPALIVE_INTERVAL_SEC),
+                    ("TCP_KEEPCNT",    KEEPALIVE_PROBE_COUNT),
+                    # macOS names it TCP_KEEPALIVE (idle only).
+                    ("TCP_KEEPALIVE",  KEEPALIVE_IDLE_SEC),
+                ):
+                    opt = getattr(socket, name, None)
+                    if opt is not None:
+                        try:
+                            sock.setsockopt(socket.IPPROTO_TCP, opt, val)
+                        except OSError:
+                            pass
+        except Exception as e:
+            logger.debug("keepalive setup skipped: %s", e)
 
     async def connect_tcp(self) -> None:
         if self._connected:
@@ -217,31 +264,8 @@ class SerialConnection:
             )
             # Enable TCP keepalive on the fresh socket so half-closed
             # connections get torn down within seconds instead of the
-            # OS default of ~2h. Without this, a hard QEMU kill leaves
-            # us waiting on `reader.read()` until the bridge-silence
-            # watchdog fires.
-            try:
-                import socket
-                sock = self._writer.get_extra_info("socket")
-                if sock is not None:
-                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-                    # Per-OS TCP keepalive knobs — best-effort, ignore
-                    # if the platform doesn't expose them.
-                    for name, val in (
-                        ("TCP_KEEPIDLE",   KEEPALIVE_IDLE_SEC),
-                        ("TCP_KEEPINTVL",  KEEPALIVE_INTERVAL_SEC),
-                        ("TCP_KEEPCNT",    KEEPALIVE_PROBE_COUNT),
-                        # macOS names it TCP_KEEPALIVE (idle only).
-                        ("TCP_KEEPALIVE",  KEEPALIVE_IDLE_SEC),
-                    ):
-                        opt = getattr(socket, name, None)
-                        if opt is not None:
-                            try:
-                                sock.setsockopt(socket.IPPROTO_TCP, opt, val)
-                            except OSError:
-                                pass
-            except Exception as e:
-                logger.debug("keepalive setup skipped: %s", e)
+            # OS default of ~2h (see _enable_keepalive).
+            self._enable_keepalive(self._writer)
             self._connected = True
             self._state.connected = True
             self._state.connection_mode = "tcp"
@@ -256,6 +280,110 @@ class SerialConnection:
         except Exception as e:
             logger.error("TCP connection failed: %s", e)
             raise
+
+    async def connect_server(self) -> None:
+        """Server mode: DevBench LISTENS for the bridge to dial in.
+
+        The mirror image of connect_tcp(): instead of connecting out to the
+        Amiga, we bind host:port and wait. The Amiga side runs
+        ``amiga-bridge CLIENT <host>:<port>``. Once a bridge client connects
+        it is served by exactly the same read loop / message handling /
+        watchdog as a TCP-mode connection; when it drops we simply keep
+        listening for the bridge to (re)connect — the reconnect direction
+        is inverted, so there is nothing for us to retry here.
+        """
+        if self._server is not None:
+            return                      # already listening
+        self._auto_reconnect = True
+
+        # Reset stale state from a previous connection (same as connect_tcp).
+        self._http_detected = False
+        self._first_data = True
+        self._line_buf = ""
+
+        # Drain any previous read-loop task before we start listening again
+        # (same reasoning as connect_tcp: an old task blocked in read() from
+        # a dying connection must not clobber state after we move on).
+        if self._tcp_task and not self._tcp_task.done():
+            self._tcp_task.cancel()
+            try:
+                await asyncio.wait_for(self._tcp_task, timeout=2.0)
+            except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                pass
+            self._tcp_task = None
+
+        # Close any leftover socket from a previous connection.
+        if self._writer:
+            try:
+                self._writer.close()
+            except Exception:
+                pass
+            self._writer = None
+            self._reader = None
+
+        # NOTE: no _check_port_conflict() here — in server mode WE are the
+        # listener on this port, so the lsof-based check would only find
+        # ourselves.
+
+        try:
+            self._server = await asyncio.start_server(
+                self._client_connected, self._host, self._port,
+            )
+        except Exception as e:
+            self._server = None
+            logger.error("Server listen failed on %s:%d: %s", self._host, self._port, e)
+            raise
+
+        self._state.connection_mode = "server"
+        # Record the port we actually bound — matters for port = 0, which
+        # asks the OS for an ephemeral port (and keeps get_status() honest).
+        try:
+            self._port = self._server.sockets[0].getsockname()[1]
+        except Exception:
+            pass
+        logger.info("Listening for bridge client on %s:%d (server mode); "
+                    "run 'amiga-bridge CLIENT %s:%d' on the Amiga",
+                    self._host, self._port, self._host, self._port)
+
+    def _client_connected(self, reader: asyncio.StreamReader,
+                          writer: asyncio.StreamWriter) -> None:
+        """asyncio callback: a bridge client dialed in (server mode).
+
+        Policy: ONE bridge client at a time. A second connection that
+        arrives while the first is still being served is REJECTED (closed
+        immediately) and the first is kept — the bridge daemon retries its
+        dial-out with backoff, so a stray or duplicated attempt resolves
+        itself without dropping the live session. (The alternative, letting
+        the newest connection replace the old one, would let a flapping
+        bridge steal the session back from itself mid-command.)
+        """
+        peer = writer.get_extra_info("peername")
+        if self._writer is not None:
+            logger.warning(
+                "Server mode: rejecting second bridge client %s "
+                "(already serving one)", peer,
+            )
+            try:
+                writer.close()
+            except Exception:
+                pass
+            return
+
+        self._enable_keepalive(writer)
+        self._reader = reader
+        self._writer = writer
+        self._line_buf = ""
+        self._connected = True
+        self._state.connected = True
+        self._state.connection_mode = "server"
+        self._state.serial_connected_at = time.time()
+        self._state.last_bridge_message_at = None
+        self._state.last_heartbeat_at = None
+        self._event_bus.publish("connected", {})
+        logger.info("Bridge client connected from %s (server mode)", peer)
+        # From here on it is the exact same pipeline as TCP mode.
+        self._tcp_task = asyncio.ensure_future(self._tcp_read_loop())
+        self._start_watchdog()
 
     async def _tcp_read_loop(self) -> None:
         try:
@@ -284,7 +412,11 @@ class SerialConnection:
             if was_connected:
                 self._event_bus.publish("disconnected", {})
                 logger.info("TCP disconnected")
-            if self._auto_reconnect:
+            # In server mode there is nothing to reconnect: the listener is
+            # still up and the bridge dials back in on its own (with the
+            # daemon-side backoff). Everywhere else, retry the outbound
+            # connection.
+            if self._auto_reconnect and self._mode != "server":
                 self._schedule_reconnect()
 
     async def connect_pty(self) -> None:
@@ -375,7 +507,7 @@ class SerialConnection:
             self._reconnect_task.cancel()
             self._reconnect_task = None
 
-        if self._mode == "tcp":
+        if self._mode in ("tcp", "server"):
             if self._tcp_task and not self._tcp_task.done():
                 self._tcp_task.cancel()
             if self._writer:
@@ -385,6 +517,13 @@ class SerialConnection:
                     pass
             self._reader = None
             self._writer = None
+            if self._mode == "server" and self._server is not None:
+                # Stop listening; connect() re-binds on demand.
+                try:
+                    self._server.close()
+                except Exception:
+                    pass
+                self._server = None
         else:
             # PTY mode - only pause reading, do NOT close fds or unlink symlink.
             # FS-UAE reads the symlink at startup and keeps the fd open, so
@@ -418,7 +557,7 @@ class SerialConnection:
             except Exception:
                 pass
         data = (line + "\n").encode("latin-1")
-        if self._mode == "tcp":
+        if self._mode in ("tcp", "server"):
             if self._writer is None:
                 raise RuntimeError("Not connected (TCP)")
             self._writer.write(data)
@@ -856,7 +995,10 @@ class SerialConnection:
                     self._event_bus.publish("disconnected", {
                         "reason": "bridge_silent",
                     })
-                    if self._auto_reconnect:
+                    # Server mode: closing the writer above ends the read
+                    # loop; the listener stays up for the bridge's next
+                    # dial-in, so no reconnect task is scheduled.
+                    if self._auto_reconnect and self._mode != "server":
                         self._schedule_reconnect()
                     break
         except asyncio.CancelledError:
@@ -904,11 +1046,13 @@ class SerialConnection:
                 if self._state.last_bridge_message_at else None
             ),
         }
-        if self._mode == "tcp":
+        if self._mode in ("tcp", "server"):
             result["host"] = self._host
             result["port"] = self._port
         else:
             result["ptyPath"] = self._pty_path
+        if self._mode == "server":
+            result["listening"] = self._server is not None
         if self._port_conflict:
             result["portConflict"] = self._port_conflict
         if self._http_detected:

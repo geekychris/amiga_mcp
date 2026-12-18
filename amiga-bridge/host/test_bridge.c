@@ -11,6 +11,7 @@
  */
 #include "script_util.h"
 #include "caps_util.h"
+#include "netaddr_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -434,6 +435,103 @@ static int test_caps_truncation(void)
     return _failures_this_test;
 }
 
+/* --- netaddr_util tests (CLIENT <ip:port> argument parsing) ------------ */
+
+/* Well-formed addresses parse into host + port. */
+static int test_netaddr_valid(void)
+{
+    char host[64];
+    unsigned long port;
+    _failures_this_test = 0;
+
+    ASSERT(netaddr_parse("192.168.23.42:1234", host, sizeof(host), &port) == 0);
+    ASSERT_EQ_STR(host, "192.168.23.42");
+    ASSERT_EQ_SIZE(port, 1234);
+
+    /* Boundary values: lowest and highest legal ports, all-zero / all-255
+     * octets (the devbench bind address uses 0.0.0.0). */
+    ASSERT(netaddr_parse("0.0.0.0:1", host, sizeof(host), &port) == 0);
+    ASSERT_EQ_STR(host, "0.0.0.0");
+    ASSERT_EQ_SIZE(port, 1);
+
+    ASSERT(netaddr_parse("255.255.255.255:65535", host, sizeof(host), &port) == 0);
+    ASSERT_EQ_STR(host, "255.255.255.255");
+    ASSERT_EQ_SIZE(port, 65535);
+
+    ASSERT(netaddr_parse("10.0.0.1:2345", host, sizeof(host), &port) == 0);
+    ASSERT_EQ_STR(host, "10.0.0.1");
+    ASSERT_EQ_SIZE(port, 2345);
+    return _failures_this_test;
+}
+
+/* Malformed input is rejected; nothing is written to host/port on failure. */
+static int test_netaddr_invalid(void)
+{
+    static const char *bad[] = {
+        "",                       /* empty */
+        ":",                      /* colon only */
+        ":1234",                  /* empty host */
+        "1.2.3.4",                /* no colon */
+        "bad-input",              /* the literal bad-arg from the task's
+                                     acceptance criteria: no colon, rejected */
+        "CLIENT 192.168.23.42",   /* argv[1] style leftovers are not a target */
+        "1.2.3.4:",               /* empty port */
+        "1.2.3.4:0",              /* port 0 refused (see netaddr_util.h) */
+        "1.2.3.4:65536",          /* port out of range */
+        "1.2.3.4:99999999999999999999", /* huge port */
+        "1.2.3.4:abc",            /* non-numeric port */
+        "1.2.3.4:12x4",           /* embedded junk in port */
+        "1.2.3.4: 1234",          /* space in port */
+        "1.2.3.4:1234 ",          /* trailing space */
+        " 1.2.3.4:1234",          /* leading space */
+        "1.2.3:1234",             /* only three octets */
+        "1.2.3.:1234",            /* trailing dot */
+        ".1.2.3:1234",            /* leading dot */
+        "1..2.3:1234",            /* empty octet */
+        "1.2.3.4.5:1234",         /* five octets */
+        "256.1.1.1:1234",         /* octet out of range */
+        "1.1.1.22222:1234",       /* octet too many digits */
+        "a.b.c.d:1234",           /* hostnames are not accepted */
+        "localhost:1234",         /* ditto */
+        "1.2.3.4:1234:5",         /* two colons (IPv6 shape) */
+        "[::1]:1234",             /* IPv6 literal not accepted */
+        "1.2.3.4:123456",         /* six-digit port */
+    };
+    char host[64];
+    unsigned long port;
+    size_t i;
+
+    _failures_this_test = 0;
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        host[0] = '\0';
+        port = 123;
+        ASSERT(netaddr_parse(bad[i], host, sizeof(host), &port) == -1);
+        /* Failed parses must not scribble on the outputs. */
+        ASSERT_EQ_SIZE(port, 123);
+    }
+
+    /* NULL arguments are rejected, not crashed on. */
+    ASSERT(netaddr_parse(NULL, host, sizeof(host), &port) == -1);
+    ASSERT(netaddr_parse("1.2.3.4:1", NULL, sizeof(host), &port) == -1);
+    ASSERT(netaddr_parse("1.2.3.4:1", host, 0, &port) == -1);
+    ASSERT(netaddr_parse("1.2.3.4:1", host, sizeof(host), NULL) == -1);
+    return _failures_this_test;
+}
+
+/* host_cap is respected exactly: "1.2.3.4" + NUL needs 8 bytes. */
+static int test_netaddr_host_cap(void)
+{
+    char host[8];
+    unsigned long port;
+    _failures_this_test = 0;
+
+    ASSERT(netaddr_parse("1.2.3.4:1", host, sizeof(host), &port) == 0);
+    ASSERT_EQ_STR(host, "1.2.3.4");
+
+    ASSERT(netaddr_parse("1.2.3.4:1", host, sizeof(host) - 1, &port) == -1);
+    return _failures_this_test;
+}
+
 /* --- Runner -------------------------------------------------------------- */
 
 typedef int (*test_fn)(void);
@@ -455,6 +553,9 @@ static const TestCase TESTS[] = {
     { "caps_features_profiles",     test_caps_features_profiles },
     { "caps_line_fits",             test_caps_line_fits },
     { "caps_truncation",            test_caps_truncation },
+    { "netaddr_valid",              test_netaddr_valid },
+    { "netaddr_invalid",            test_netaddr_invalid },
+    { "netaddr_host_cap",           test_netaddr_host_cap },
 };
 static const size_t NUM_TESTS = sizeof(TESTS) / sizeof(TESTS[0]);
 

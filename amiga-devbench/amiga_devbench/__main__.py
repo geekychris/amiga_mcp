@@ -27,9 +27,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="List profiles defined in devbench.toml and exit",
     )
     parser.add_argument(
-        "--mode", type=str, default=None, choices=["pty", "tcp"],
-        help="Transport mode (pty for host-local FS-UAE symlink, tcp for a "
-             "real Amiga or a remote emulator). Overrides config/profile.",
+        "--mode", type=str, default=None, choices=["pty", "tcp", "server"],
+        help="Transport mode (pty for host-local FS-UAE symlink, tcp to connect "
+             "out to a real Amiga or a remote emulator, server for client mode "
+             "where the Amiga dials in to a port DevBench listens on). "
+             "Overrides config/profile.",
     )
     parser.add_argument(
         "--port", type=int, default=3000,
@@ -37,11 +39,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--serial-host", type=str, default=None,
-        help="Amiga serial TCP host (default: from config; set to use TCP mode)",
+        help="Amiga serial TCP host (default: from config; set to use TCP mode; "
+             "in server mode this is the bind address)",
     )
     parser.add_argument(
         "--serial-port", type=int, default=1234,
-        help="Amiga serial TCP port (default: 1234)",
+        help="Amiga serial TCP port (default: 1234; in server mode the port "
+             "DevBench listens on)",
     )
     parser.add_argument(
         "--pty-path", type=str, default="/tmp/amiga-serial",
@@ -142,6 +146,8 @@ def _print_profiles(cfg) -> None:
         mode = p.get("mode", "?")
         if mode == "tcp":
             target = f"tcp {p.get('host', '?')}:{p.get('port', '?')}"
+        elif mode == "server":
+            target = f"server listen {p.get('host', '?')}:{p.get('port', '?')}"
         elif mode == "pty":
             target = f"pty {p.get('pty_path', cfg.pty_path)}"
         else:

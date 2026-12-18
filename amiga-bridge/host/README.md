@@ -15,9 +15,9 @@ make test
 Expected output:
 
 ```
-[1/15] empty_payload ... PASS
+[1/18] empty_payload ... PASS
 ...
-Tests: 15 total, 15 passed, 0 failed
+Tests: 18 total, 18 passed, 0 failed
 ```
 
 ## What's covered
@@ -28,6 +28,7 @@ Each file under test is a host-buildable chunk of the daemon code, imported dire
 |---|---|---|
 | `script_util.c` | Streaming `;` → `\n` chunker used by `SCRIPT` command handler | `test_bridge.c` |
 | `caps_util.c` | Per-build `CAPABILITIES` fields: advertised command list, feature flags, profiles, platform (68k vs PPC) | `test_bridge.c` |
+| `netaddr_util.c` | `CLIENT <ip:port>` argument parser for the dial-out (client-mode) transport: strict dotted-quad IPv4 + port validation | `test_bridge.c` |
 
 `./test_bridge --dump-caps` prints the `caps_util.c` output for both builds; `amiga-devbench/tests/fixtures/gen_bridge_fixtures.py` uses it to generate the host-side protocol fixtures from the real strings.
 

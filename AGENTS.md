@@ -78,6 +78,25 @@ Line-based text protocol over serial/TCP, pipe-delimited fields.
 - `SCRIPT|script_text` — Execute AmigaDOS script
 - `STOP|client` — Stop a client process
 
+## Transport Modes
+
+Three transports carry the protocol above; all are line-based and identical
+on the wire, everything downstream of the byte stream works unchanged:
+
+| Mode | Amiga side | DevBench side | Direction |
+|---|---|---|---|
+| Serial | `amiga-bridge [SERIAL [baud]]` (default) | `[serial] mode = "pty"` or serial passthrough | — |
+| TCP (server) | `amiga-bridge TCP [port]` | `[serial] mode = "tcp"`, host/port of the Amiga | Amiga listens, DevBench connects in |
+| TCP client mode | `amiga-bridge CLIENT <ip:port>` | `[serial] mode = "server"`, host/port = bind address | DevBench listens, **Amiga dials out** |
+
+Client mode exists for setups where inbound connections to the Amiga are not
+reliably available (PPP via RoadShow, e.g. the NanoMig). The Amiga reconnects
+with exponential backoff (1s…15s) while DevBench keeps listening for the
+dial-in; only one bridge client is served at a time (a second concurrent
+connection is rejected). `SYSINFO`'s `transport` field reports `tcp-client`.
+**Known limitation:** the client connection is unencrypted — see
+[docs/tcp-transport.md](docs/tcp-transport.md) for the full walkthrough.
+
 ## Emulator Setup
 - Sample FS-UAE config: `AmiKit-Debug.fs-uae` in project root (copy and customize)
 - Key setting: `serial_port = tcp://0.0.0.0:1234` enables serial-over-TCP

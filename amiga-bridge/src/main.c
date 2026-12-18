@@ -27,6 +27,7 @@
 #include <stdlib.h>
 
 #include "bridge_internal.h"
+#include "netaddr_util.h"
 
 #ifndef __PPC__
 extern struct ExecBase *SysBase;
@@ -341,6 +342,13 @@ int main(int argc, char **argv)
      *   amiga-bridge TCP <port>     -> TCP :<port>
      *   amiga-bridge SERIAL         -> serial 115200
      *   amiga-bridge SERIAL <baud>  -> serial <baud>
+     *   amiga-bridge CLIENT <ip:port>
+     *                               -> TCP client mode: dial out to a
+     *                                  host-side listener (amiga-devbench
+     *                                  with [serial] mode = "server").
+     *                                  For setups where the Amiga can only
+     *                                  make outbound connections (PPP /
+     *                                  Roadshow, e.g. NanoMig).
      */
 #ifdef __PPC__
     int   sel_mode  = TRANSPORT_TCP;
@@ -349,6 +357,7 @@ int main(int argc, char **argv)
     int   sel_mode  = TRANSPORT_SERIAL;
     ULONG sel_param = 115200;
 #endif
+    char  client_ip[64] = "";   /* CLIENT mode target (validated ip string) */
     if (argc >= 2 && (strcmp(argv[1], "TCP") == 0 || strcmp(argv[1], "tcp") == 0)) {
         ULONG tcp_port = 2345;
         if (argc >= 3) {
@@ -365,6 +374,22 @@ int main(int argc, char **argv)
         }
         sel_mode  = TRANSPORT_SERIAL;
         sel_param = baud;
+    } else if (argc >= 2 && (strcmp(argv[1], "CLIENT") == 0 || strcmp(argv[1], "client") == 0)) {
+        /* CLIENT <ip:port> — strict "dotted-quad:port" (netaddr_parse).
+         * Bad input is a hard usage error, reported before any library or
+         * window is opened: there is no sensible default target to fall
+         * back to, unlike TCP's default port or SERIAL's default baud. */
+        unsigned long cport = 0;
+        if (argc < 3 ||
+            netaddr_parse(argv[2], client_ip, sizeof(client_ip), &cport) != 0) {
+            printf("Usage: amiga-bridge CLIENT <ip:port>\n"
+                   "       e.g.   amiga-bridge CLIENT 192.168.23.42:1234\n"
+                   "       (dial out to a host running amiga-devbench with\n"
+                   "        [serial] mode = \"server\")\n");
+            return 1;
+        }
+        sel_mode  = TRANSPORT_TCP_CLIENT;
+        sel_param = cport;
     }
 
     /* Initialize UI log buffer */
@@ -430,34 +455,50 @@ int main(int argc, char **argv)
     printf("  IPC: OK (port '%s')\n", BRIDGE_PORT_NAME);
     ui_add_log("IPC port created");
 
-    /* Open the selected transport (serial.device or TCP/bsdsocket) */
-    if (transport_open(sel_mode, sel_param) != 0) {
-        printf("  Transport: FAILED\n");
-        ui_add_log("ERR: Cannot open transport");
-        g_serial_connected = FALSE;
-    } else {
-        printf("  Transport: OK\n");
-        /* Enter the loop disconnected; the rising-edge block in the main loop
-         * greets the peer (serial: fires iteration 1; tcp: fires on accept). */
-        g_serial_connected = FALSE;
-        transport_start_read();
+    /* Open the selected transport (serial.device, TCP server, or TCP client).
+     * CLIENT mode carries an IP string alongside the port, so it goes
+     * through the dedicated transport_open_client() entry point. */
+    {
+        int open_ok = (sel_mode == TRANSPORT_TCP_CLIENT)
+                    ? transport_open_client(client_ip, sel_param)
+                    : transport_open(sel_mode, sel_param);
+        if (open_ok != 0) {
+            printf("  Transport: FAILED\n");
+            ui_add_log("ERR: Cannot open transport");
+            g_serial_connected = FALSE;
+        } else {
+            printf("  Transport: OK\n");
+            /* Enter the loop disconnected; the rising-edge block in the main loop
+             * greets the peer (serial: fires iteration 1; tcp: fires on accept;
+             * tcp client: fires once the dial-out connect completes). */
+            g_serial_connected = FALSE;
+            transport_start_read();
 
-        /* Reflect transport mode + param in the window title so at a glance
-         * you can tell what the running bridge is doing. serial_open /
-         * net_open have already ui_add_log'd the specifics (unit/baud or
-         * per-interface IPs). */
-        {
-            static char title[96];
-            if (sel_mode == TRANSPORT_TCP) {
-                snprintf(title, sizeof(title),
-                         "%s  -  TCP :%lu (bsdsocket)",
-                         BRIDGE_VERSION_STR, (unsigned long)sel_param);
-            } else {
-                snprintf(title, sizeof(title),
-                         "%s  -  Serial unit 0 @ %lu baud",
-                         BRIDGE_VERSION_STR, (unsigned long)sel_param);
+            /* Reflect transport mode + param in the window title so at a glance
+             * you can tell what the running bridge is doing. serial_open /
+             * net_open / netc_open have already ui_add_log'd the specifics
+             * (unit/baud, per-interface IPs, or the dial-out target). */
+            {
+                /* 160 so gcc's worst-case arithmetic (client_ip buffer is
+                 * 64 wide even though netaddr_parse caps it at 15) stays
+                 * under the destination size — no -Wformat-truncation. */
+                static char title[160];
+                if (sel_mode == TRANSPORT_TCP_CLIENT) {
+                    snprintf(title, sizeof(title),
+                             "%s  -  TCP client %s:%lu",
+                             BRIDGE_VERSION_STR, client_ip,
+                             (unsigned long)sel_param);
+                } else if (sel_mode == TRANSPORT_TCP) {
+                    snprintf(title, sizeof(title),
+                             "%s  -  TCP :%lu (bsdsocket)",
+                             BRIDGE_VERSION_STR, (unsigned long)sel_param);
+                } else {
+                    snprintf(title, sizeof(title),
+                             "%s  -  Serial unit 0 @ %lu baud",
+                             BRIDGE_VERSION_STR, (unsigned long)sel_param);
+                }
+                SetWindowTitles(win, (STRPTR)title, (STRPTR)~0);
             }
-            SetWindowTitles(win, (STRPTR)title, (STRPTR)~0);
         }
     }
 

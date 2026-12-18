@@ -197,7 +197,7 @@ See [Web UI Reference](web-ui.md#web-ui-reference) for detailed documentation wi
 | `server.py` | Starlette app, all HTTP/SSE endpoints, PID file singleton |
 | `mcp_tools.py` | 45+ MCP tool definitions using FastMCP |
 | `protocol.py` | `parse_message()` and `format_command()` — protocol codec |
-| `serial_conn.py` | `SerialConnection` class — PTY creation, TCP connect, auto-reconnect |
+| `serial_conn.py` | `SerialConnection` class — PTY creation, TCP connect, server-mode listen/accept, auto-reconnect |
 | `state.py` | `AmigaState` (log buffer, var cache) + `EventBus` (async queue-based pub/sub) |
 | `builder.py` | `Builder` class — wraps `docker run` for cross-compilation |
 | `deployer.py` | `Deployer` class — copies binaries to AmiKit shared folder |
@@ -208,6 +208,7 @@ See [Web UI Reference](web-ui.md#web-ui-reference) for detailed documentation wi
 
 - **PTY mode** (default): Creates a pseudo-terminal at `/tmp/amiga-serial`, FS-UAE opens it as its serial port
 - **TCP mode** (`--serial-host`): Connects to FS-UAE's TCP serial port (e.g., `tcp://0.0.0.0:1234`)
+- **Server mode** (`mode = "server"`): DevBench listens on host:port and the Amiga dials in with `amiga-bridge CLIENT <host>:<port>` — the mirror image of TCP mode, for Amigas that can only make outbound connections (PPP/RoadShow). Same read loop/message handling as TCP mode; see [tcp-transport.md](tcp-transport.md).
 
 ### libbridge.a (Client Library)
 

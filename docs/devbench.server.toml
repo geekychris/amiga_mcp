@@ -1,0 +1,29 @@
+# Minimal local setup. Copy to devbench.local.toml in the repository root.
+# This is a complete configuration, not an overlay on devbench.toml.
+
+[serial]
+mode = "server"
+host = "192.168.10.58"
+port = 1234
+
+[emulator]
+auto_start = false
+
+[server]
+port = 3000
+log_level = "INFO"
+
+[bridge]
+crash_handler_auto_enable = false
+
+[llm]
+enabled = false
+
+[fsuae_rpc]
+enabled = "off"
+
+# Native WinUAE debugger: connect explicitly from its tab or MCP tools.
+[winuae_debug]
+enabled = false
+host = "127.0.0.1"
+port = 2346
