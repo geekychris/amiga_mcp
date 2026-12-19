@@ -513,6 +513,9 @@ def exempt_in(examples: Path) -> dict[str, str]:
 
 
 def find_game(examples: Path, name: str, samples: Path | None = None) -> Game:
+    if (not isinstance(name, str) or not name or name.startswith('.') or '..' in name
+            or any(c in name for c in '/\\\0') or Path(name).is_absolute()):
+        raise WalkthroughError(f'Bad game name {name!r}')
     for g in games_in(examples):
         if name in (g.id, g.dir):
             return g

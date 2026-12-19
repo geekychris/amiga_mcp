@@ -31,6 +31,12 @@ def run(name, d=None, **kw):
     return asyncio.run(ACTIONS[name].func(d or FakeDebugger(), **kw))
 
 
+@pytest.fixture(autouse=True)
+def store(tmp_path, monkeypatch):
+    monkeypatch.setattr(da, 'STORE', tmp_path / 'store')
+    return tmp_path / 'store'
+
+
 @pytest.fixture
 def hunk(tmp_path):
     p = tmp_path / 'prog'
@@ -54,11 +60,11 @@ def test_xrefs_and_mid_instruction(hunk):
     assert [(r['address'], r['kind']) for r in out['xrefs']] == [(0x1000, 'call')]
 
 
-def test_annotate_persists_and_changes_listing(hunk):
+def test_annotate_persists_and_changes_listing(hunk, store):
     saved = run('disasm_annotate', file=str(hunk), base=BASE, labels={'1000': 'main'}, comments={'1000': 'start'},
                 regions=[{'start': '101e', 'end': '1020', 'type': 'code'}], entries=['1020'])
     assert saved['labels'] == 1 and saved['regions'] == 1
-    assert (hunk.parent / 'prog.disasm.json').exists()
+    assert list(store.glob('*-prog.disasm.json')) and not (hunk.parent / 'prog.disasm.json').exists()
     out = run('disasm_range', file=str(hunk), base=BASE, count=3)
     assert out['items'][0]['label'] == 'main' and out['items'][0]['note'] == 'start'
     with pytest.raises(DebugError):
@@ -102,9 +108,54 @@ def test_coverage_capture_adds_traced_code(tmp_path):
 def test_export_action(hunk, tmp_path):
     out = run('disasm_export', file=str(hunk), base=BASE, verify=False)
     assert 'helper:' in out['source'] and out['report']['verified'] is False
-    target = tmp_path / 'out.s'
-    wrote = run('disasm_export', file=str(hunk), base=BASE, verify=False, write_to=str(target))
-    assert target.read_text().startswith('; Exported') and 'source' not in wrote
+    wrote = run('disasm_export', file=str(hunk), base=BASE, verify=False, write_to='out.s')
+    assert (da.STORE / 'out.s').read_text().startswith('; Exported') and 'source' not in wrote
+
+
+def _export(hunk, name):
+    return run('disasm_export', file=str(hunk), base=BASE, verify=False, write_to=name)
+
+
+def test_export_bare_name_writes_in_store(hunk):
+    _export(hunk, 'x.s')
+    assert (da.STORE / 'x.s').read_text().startswith('; Exported')
+
+
+def test_export_refuses_traversal(hunk, tmp_path):
+    with pytest.raises(DebugError):
+        _export(hunk, '../../x')
+    assert not (tmp_path.parent / 'x').exists() and not (tmp_path / 'x').exists()
+
+
+def test_export_refuses_absolute(hunk, tmp_path):
+    target = tmp_path / 'abs.s'
+    with pytest.raises(DebugError):
+        _export(hunk, str(target))
+    assert not target.exists()
+
+
+@pytest.mark.parametrize('name', ['.', '..', 'a/b', 'a\\b', 'a\0b', 'x' * 200, '.hidden', '', 5])
+def test_export_refuses_odd_names(hunk, name):
+    if name == '':
+        assert 'source' in _export(hunk, name)      # empty: no write, returns the source
+        return
+    with pytest.raises(DebugError):
+        _export(hunk, name)
+
+
+def test_export_refuses_symlink(hunk, tmp_path):
+    outside = tmp_path / 'outside'
+    outside.write_text('keep')
+    da.STORE.mkdir(parents=True)
+    (da.STORE / 'l.s').symlink_to(outside)
+    _export(hunk, 'l.s')
+    assert outside.read_text() == 'keep' and not (da.STORE / 'l.s').is_symlink()
+
+
+def test_sidecar_in_store(hunk, store):
+    run('disasm_annotate', file=str(hunk), base=BASE, labels={'1000': 'main'})
+    assert list(store.glob('*.disasm.json'))
+    assert not list(hunk.parent.glob('*.disasm*'))
 
 
 def test_rest_routes(tmp_path, monkeypatch):

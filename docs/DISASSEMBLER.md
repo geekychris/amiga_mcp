@@ -48,7 +48,7 @@ resolves to the instruction that contains it.
 
 ## Annotations (`disasm.json`)
 
-Saved beside the executable as `<file>.disasm.json` (uploads and live memory: under `~/.amiga-devbench/disasm/`).
+Saved under `~/.amiga-devbench/disasm/` as `<hash of the resolved path>-<file name>.disasm.json` (never beside the file; uploads and live memory use the same folder).
 
 ```json
 {"version": 1, "image_sha1": "...", "labels": {"00001000": "main"}, "comments": {"00001000": "start"},
@@ -68,7 +68,7 @@ appear in the history. `trace=false` ignores the file.
 
 ## Export and the round trip
 
-`amiga_disasm_export` writes vasm Motorola-syntax source (`org`, labels, instructions with label operands,
+`amiga_disasm_export` (`write_to` is a bare file name, written inside `~/.amiga-devbench/disasm/`; paths, `..` and symlinks are refused) writes vasm Motorola-syntax source (`org`, labels, instructions with label operands,
 `dc.b`/`dc.w`/`dc.l`/`ds.b` for data, comments). With `vasmm68k_mot` on the PATH, or the
 `amigadev/crosstools:m68k-amigaos` Docker image the kit builds with, each segment is assembled with
 `vasmm68k_mot -Fbin -no-opt` and compared with the original bytes. The first instruction whose bytes differ (for
