@@ -80,6 +80,9 @@ class Action:
 
 
 ACTIONS: dict[str, Action] = {}
+# Called with (debugger, pc, point) for each execute-breakpoint stop, with the
+# connection lock held; a true result resumes the CPU (conditional breakpoints).
+STOP_FILTERS: list[Callable[['WinuaeDebugger', int, 'Point'], Awaitable[bool]]] = []
 # Called after a checkpoint restore, which clears all remote debugger state.
 REARM: list[Callable[['WinuaeDebugger'], Awaitable[None]]] = []
 
@@ -257,7 +260,10 @@ class WinuaeDebugger:
                     point = self._points.get((0, pc, 2))
                     if point:
                         point.hits += 1
-                        if point.skip and self._run_mode == 'continue' and not self._interrupting:
+                        if await self._filtered(pc, point):
+                            self._send('c')
+                            resumed = True
+                        elif point.skip and self._run_mode == 'continue' and not self._interrupting:
                             point.skip -= 1
                             self._send('c')
                             resumed = True
@@ -270,6 +276,12 @@ class WinuaeDebugger:
             self._processing -= 1
             if not resumed:
                 self._signal_stop(reply)
+
+    async def _filtered(self, pc: int, point: Point) -> bool:
+        for stop_filter in STOP_FILTERS:
+            if await stop_filter(self, pc, point):
+                return True
+        return False
 
     def _signal_stop(self, reply: str) -> None:
         self._stop_generation += 1
