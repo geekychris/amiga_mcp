@@ -105,6 +105,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "walkthrough":
+        from .walkthrough import main as walkthrough_main
+        sys.exit(walkthrough_main(sys.argv[2:]))
     args = build_parser().parse_args()
 
     # Load config and apply CLI overrides

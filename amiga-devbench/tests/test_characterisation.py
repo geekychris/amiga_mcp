@@ -125,6 +125,8 @@ def test_mcp_tool_registration_golden():
         # AM-4: whole-memory disassembler
         "amiga_disasm_range", "amiga_disasm_xrefs", "amiga_disasm_annotate", "amiga_disasm_export",
         "amiga_disasm_coverage",
+        # AM-4: game walkthroughs
+        "amiga_walkthrough_list", "amiga_walkthrough_play", "amiga_walkthrough_status", "amiga_walkthrough_stop",
     }
     assert set(actual) - set(expected) == added, "unexpected tool additions"
     assert set(expected) - set(actual) == set(), "tools removed"

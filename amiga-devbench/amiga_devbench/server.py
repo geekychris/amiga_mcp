@@ -789,6 +789,57 @@ async def api_write_memory(request: Request) -> JSONResponse:
 _DISASM_OPS = ("range", "xrefs", "annotate", "export", "coverage")
 
 
+async def _walkthrough_launch(project: str) -> None:
+    """Build, deploy and start a game in the guest, then let it run."""
+    out = await _winuae_debug_run(project=project, stop_at="entry")
+    if isinstance(out, dict) and out.get("ok") is False:
+        from .walkthrough import WalkthroughError
+        raise WalkthroughError(f"Could not launch {project}: {out.get('errors') or out}")
+    await winuae_debug.call("resume")
+
+
+def _wire_walkthroughs(cfg: Any) -> None:
+    from . import walkthrough
+    root = Path(getattr(cfg, "project_root", "") or Path(__file__).resolve().parents[2])
+    walkthrough.configure(root / "examples", winuae_debug.call, _walkthrough_launch)
+
+
+def _same_origin(request: Request) -> bool:
+    from urllib.parse import urlsplit
+    origin = request.headers.get("origin")
+    return not origin or urlsplit(origin).netloc == request.headers.get("host")
+
+
+async def api_walkthrough(request: Request) -> JSONResponse:
+    """/api/walkthrough/{list,status} (GET) and {play,stop} (POST)."""
+    from . import walkthrough
+    op = request.path_params["op"]
+    wants_post = op in ("play", "stop")
+    if request.method != ("POST" if wants_post else "GET") or op not in ("list", "status", "play", "stop"):
+        return JSONResponse({"ok": False, "error": "Unknown walkthrough operation or method"}, status_code=405)
+    if wants_post and not _same_origin(request):
+        return JSONResponse({"ok": False, "error": "Cross-origin requests are not allowed"}, status_code=403)
+    try:
+        if op == "list":
+            result = walkthrough.list_games()
+        elif op == "status":
+            result = walkthrough.status()
+        elif op == "stop":
+            result = walkthrough.stop()
+        else:
+            raw = await request.body()
+            args = json.loads(raw) if raw else {}
+            if not isinstance(args, dict) or not isinstance(args.get("game"), str):
+                raise walkthrough.WalkthroughError("Name the game")
+            speed = args.get("speed", 1.0)
+            if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not 0.1 <= speed <= 20:
+                raise walkthrough.WalkthroughError("speed must be a number from 0.1 to 20")
+            result = walkthrough.play(args["game"], float(speed), bool(args.get("launch", True)))
+    except (walkthrough.WalkthroughError, ValueError) as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "result": result})
+
+
 async def api_disasm(request: Request) -> JSONResponse:
     """POST /api/disasm/<op>: the disasm_<op> debugger action (same limits and
     same-origin check as /api/winuae/<action>)."""
@@ -1234,6 +1285,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     )
     winuae_debug.emulator = _emulator if getattr(_emulator, "kind", "") == "winuae" else None
     init_winuae_tools(winuae_debug)
+    _wire_walkthroughs(cfg)
 
     # FS-UAE remote-debug HTTP client (no-op against stock fs-uae)
     if cfg:
@@ -5391,6 +5443,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         # Native WinUAE debugger, shared with MCP tools.
         Route("/api/winuae/{action}", make_winuae_endpoint(winuae_debug, {"debug_run": _winuae_debug_run}),
               methods=["GET", "POST"]),
+        Route("/api/walkthrough/{op}", api_walkthrough, methods=["GET", "POST"]),
         # Whole-memory disassembler: aliases of the disasm_* debugger actions
         Route("/api/disasm/upload", api_disasm_upload, methods=["POST"]),
         Route("/api/disasm/{op}", api_disasm, methods=["POST"]),

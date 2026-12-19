@@ -273,6 +273,7 @@ TypeScript project and `amiga-debug-lib/` are deprecated.
 | Connect an emulator or physical Amiga | [Target setup](docs/targets.md) |
 | Set up AmigaOS 4.1 on QEMU | [AmigaOS 4 setup](docs/amigaos4-setup.md) |
 | Use WinUAE native debugging | [WinUAE debugger](docs/winuae-debugger.md) |
+| Debug 68k at source level, disassemble memory, watch a game walkthrough | [DEBUGGER.md](docs/DEBUGGER.md), [DISASSEMBLER.md](docs/DISASSEMBLER.md), [WALKTHROUGHS.md](docs/WALKTHROUGHS.md) |
 | Choose between guest and emulator debugging | [Debugger guide](docs/debuggers.md) |
 | Automate the install | [Scripted installer](docs/installer.md) |
 | See every MCP tool | [MCP tools](docs/mcp-tools.md) |
