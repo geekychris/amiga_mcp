@@ -25,6 +25,8 @@ dependencies = [
 dev = ["pytest>=8", "pyelftools==0.32"]
 # DWARF source, variable and backtrace tools for WinUAE guests.
 dwarf = ["pyelftools==0.32"]
+# Browser tests of the /debug page: pip install -e "amiga-devbench[ui]" && playwright install chromium
+ui = ["pyelftools==0.32", "playwright>=1.40"]
 
 [project.scripts]
 amiga-devbench = "amiga_devbench.__main__:main"

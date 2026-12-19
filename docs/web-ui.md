@@ -424,3 +424,7 @@ controls and run control, plus sub-tabs for CPU and breakpoints, memory, the
 chipset, state snapshots and symbols, watches and stops, guest input, and
 files and disks. Its `[winuae_debug]` settings are not in the config editor;
 edit `devbench.toml` and restart DevBench.
+
+## Debug page
+
+`/debug` is a standalone 68k source-level debugger for WinUAE; see [DEBUGGER.md](DEBUGGER.md).

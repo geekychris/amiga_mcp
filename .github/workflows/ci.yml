@@ -18,6 +18,19 @@ jobs:
       - run: pip install -e "amiga-devbench[dev]"
       - run: python -m pytest amiga-devbench -q
 
+  debugger-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "amiga-devbench[dev,ui]"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest amiga-devbench/tests/ui -q
+
   host-tests:
     runs-on: ubuntu-latest
     steps:

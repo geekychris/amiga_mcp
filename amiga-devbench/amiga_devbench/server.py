@@ -1091,6 +1091,12 @@ async def serve_index(request: Request) -> HTMLResponse:
     return HTMLResponse("<h1>Web UI not found</h1>", status_code=404)
 
 
+async def serve_debug(request: Request) -> HTMLResponse:
+    """The standalone 68k debugger page (it uses only /api/winuae/*)."""
+    page = Path(__file__).parent / "web" / "debug.html"
+    return HTMLResponse(page.read_text(), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
 async def serve_static(request: Request) -> Response:
     """Serve static files from the web directory."""
     filename = request.path_params["filename"]
@@ -5410,6 +5416,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         Route("/health", health, methods=["GET"]),
         # Web UI - serve index.html at root
         Route("/", serve_index, methods=["GET"]),
+        Route("/debug", serve_debug, methods=["GET"]),
         Route("/static/{filename}", serve_static, methods=["GET"]),
         # MCP endpoint - mount the ASGI handler directly
         Route("/mcp", mcp_asgi_handler, methods=["GET", "POST", "DELETE"]),
