@@ -49,6 +49,7 @@ class Row:
 class LineTable:
     def __init__(self, files: list[dict], rows: list[list]):
         names = [f['file'] for f in files]
+        self.files = files
         self.rows = [Row(a, ln, names[f], bool(e)) for a, ln, f, e in rows]
         self.addresses = [r.address for r in self.rows]
 
@@ -198,6 +199,50 @@ async def _source_line(d: WinuaeDebugger, address: Any = None, line: Any = None,
     from .winuae_chipset import _disassemble
     text = await _disassemble(d, address=pc, count=8)
     return dict(address=pc, source='disassembly', reason=reason or 'The address has no line info', disassembly=text)
+
+
+@action('source_file')
+async def _source_file(d: WinuaeDebugger, name: Any = None, **args: Any) -> dict:
+    """Text of a source file named in the program's line table, with the
+    lines that have code. The file is looked up where the compiler recorded
+    it, then beside the program and in the parent folders of that."""
+    if not isinstance(name, str) or not name:
+        raise DebugError('Supply the source file name')
+    prog = program_args(args)
+    table = await line_table(d, prog)
+    wanted = Path(name).name
+    candidates = [f for f in table.files if Path(f['file']).name == wanted]
+    if not candidates:
+        raise DebugError(f'{wanted} is not in the program\'s line table')
+    found = None
+    for item in candidates:
+        base = Path(item['directory']) if item['directory'] else Path('.')
+        paths = [base / item['file']]
+        if prog.get('file'):
+            for parent in list(Path(prog['file']).resolve().parents)[:4]:
+                paths.append(parent / wanted)
+        for path in paths:
+            if path.is_file():
+                found = path
+                break
+        if found:
+            break
+    if found is None:
+        raise DebugError(f'Source file {wanted} was not found on this host')
+    if found.stat().st_size > 1024 * 1024:
+        raise DebugError('Source file is larger than 1 MiB')
+    text = found.read_text(errors='replace')
+    code = sorted({r.line for r in table.rows if not r.end and Path(r.file).name == wanted})
+    return dict(name=wanted, path=str(found), lines=text.splitlines(), code_lines=code)
+
+
+@action('eval_expr')
+async def _eval_expr(d: WinuaeDebugger, expression: Any = None, **args: Any) -> dict:
+    """Evaluate one expression (as for break_if) at the current stop."""
+    if not isinstance(expression, str):
+        raise DebugError('Supply an expression')
+    value = await evaluate_text(d, expression, program_args(args))
+    return dict(expression=expression, value=value, hex=f'{value:08x}')
 
 
 @action('step_line', locked=False, stopped=False)

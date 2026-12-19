@@ -241,3 +241,5 @@ using Python's asynchronous sockets; no Node.js service or native host module
 is required. It has been tested live with WinUAE on macOS, with the 68000
 and the 68020; `tests/test_winuae_live.py` runs those tests when
 `WINUAE_PATH` and `WINUAE_ROM` are set.
+
+See also [DEBUGGER.md](DEBUGGER.md): the `/debug` page with source-line stepping, conditional breakpoints, watch expressions, hardware inspectors and reverse-step.
