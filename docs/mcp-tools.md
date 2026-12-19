@@ -434,6 +434,9 @@ its behavior and the FS-UAE equivalents.
 | `amiga_disasm_annotate` | `labels?`, `comments?`, `regions?`, `entries?`, image selection | Save labels, comments, manual code/data regions and entry points to `disasm.json` |
 | `amiga_disasm_export` | `write_to?`, `verify?`, image selection | vasm (Motorola) source; re-assembled and compared byte for byte when vasm is available |
 | `amiga_disasm_coverage` | `operation?`, `seconds?`, image selection | Capture executed addresses from WinUAE's PC history into the coverage file |
+| `amiga_walkthrough_list` | | The games with a walkthrough (captions, length) and the exempt ones; see [WALKTHROUGHS.md](WALKTHROUGHS.md) |
+| `amiga_walkthrough_play` | `game`, `speed?`, `launch?` | Launch the game and replay its captioned input script on WinUAE in the background |
+| `amiga_walkthrough_status` / `amiga_walkthrough_stop` | | Current caption, progress and verdict; stop playback |
 
 ### REST API for fs-uae debugger
 

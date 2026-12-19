@@ -82,5 +82,7 @@ Docker).
 
 ## Page
 
+![The disassembler page](images/devbench-disasm.png)
+
 `/disasm` lists the image, follows xrefs, marks regions, labels and comments, exports, and captures coverage. It
 uses only `/api/disasm/*`.

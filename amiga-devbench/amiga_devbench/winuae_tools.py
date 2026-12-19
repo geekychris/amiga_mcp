@@ -589,3 +589,36 @@ def register_winuae_tools(mcp):
         best effort); status and clear. Coverage turns reachable-only-at-run-time code into code."""
         return await call('disasm_coverage', operation=operation, seconds=int(seconds), file=file, upload=upload,
                           load_address=load_address, base=base)
+
+    # ─── Game walkthroughs (walkthrough.py) ───
+
+    @mcp.tool()
+    async def amiga_walkthrough_list() -> list[dict]:
+        """List the games of examples/games.ini with their walkthrough: whether it exists, its captions,
+        length in frames and, for a game without one, the reason it is exempt."""
+        from . import walkthrough
+        return walkthrough.list_games()
+
+    @mcp.tool()
+    async def amiga_walkthrough_play(game: str, speed: float = 1.0, launch: bool = True) -> dict:
+        """Replay a game's walkthrough.inputs on WinUAE in the background: build, deploy and launch the
+        game (launch=true; needs the guest bridge), then send the captioned input script. Poll
+        amiga_walkthrough_status for the current caption and the verdict."""
+        from . import walkthrough
+        try:
+            return walkthrough.play(game, speed, launch)
+        except walkthrough.WalkthroughError as e:
+            raise ValueError(str(e)) from None
+
+    @mcp.tool()
+    async def amiga_walkthrough_status() -> dict:
+        """State of the walkthrough player: idle, launching, playing (caption, frames), done or failed
+        (with the failed expectations)."""
+        from . import walkthrough
+        return walkthrough.status()
+
+    @mcp.tool()
+    async def amiga_walkthrough_stop() -> dict:
+        """Stop the walkthrough that is playing; held keys are released by amiga_winuae_input release."""
+        from . import walkthrough
+        return walkthrough.stop()
