@@ -32,7 +32,7 @@ jobs:
       - run: python -m pytest amiga-devbench/tests/ui -q
 
   disasm-roundtrip:
-    # Assembles the disassembler's export with vasm (from the kit's crosstools image)
+    # Assembles the disassembler's export with vasm (built from a pinned source commit)
     # and requires it to reproduce the original bytes exactly.
     runs-on: ubuntu-latest
     steps:
@@ -43,9 +43,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e "amiga-devbench[dev]"
-      - run: docker pull amigadev/crosstools:m68k-amigaos
+      - name: Build vasmm68k_mot (pinned commit of github.com/Leffmann/vasm, the build the round trip was verified with)
+        run: |
+          git clone https://github.com/Leffmann/vasm /tmp/vasm
+          git -C /tmp/vasm checkout 685a87e5ed14285350ccdb6581c9771bc8df6c7d
+          make -C /tmp/vasm CPU=m68k SYNTAX=mot -j2
+          echo "/tmp/vasm" >> "$GITHUB_PATH"
       - name: vasm must be present, otherwise the round trip would be skipped
-        run: docker run --rm amigadev/crosstools:m68k-amigaos which vasmm68k_mot
+        run: vasmm68k_mot | head -2
       - run: python -m pytest amiga-devbench/tests/test_disasm_export.py -q -rs
 
   walkthrough-static:
@@ -61,9 +66,7 @@ jobs:
       - run: pip install -e "amiga-devbench[dev]"
       - name: Walkthrough format, index and per-game presence
         run: |
-          if [ ! -f examples/walkthrough-exempt.txt ]; then
-            echo "::notice::the examples submodule predates the walkthroughs; bump it to run the per-game checks"
-          fi
+          test -f examples/walkthrough-exempt.txt || { echo "::error::examples submodule has no walkthroughs; bump it"; exit 1; }
           python -m pytest amiga-devbench/tests/test_walkthrough_format.py amiga-devbench/tests/test_walkthrough_index.py amiga-devbench/tests/test_walkthrough_static.py -q -rs
 
   host-tests:
