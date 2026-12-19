@@ -12,7 +12,8 @@ NEW = ['amiga_winuae_step_line', 'amiga_winuae_run_to', 'amiga_winuae_break_line
        'amiga_winuae_debug_state', 'amiga_winuae_rewind_enable', 'amiga_winuae_rewind',
        'amiga_winuae_rewind_status',
        'amiga_disasm_range', 'amiga_disasm_xrefs', 'amiga_disasm_annotate', 'amiga_disasm_export',
-       'amiga_disasm_coverage']
+       'amiga_disasm_coverage', 'amiga_walkthrough_list', 'amiga_walkthrough_play', 'amiga_walkthrough_status',
+       'amiga_walkthrough_stop']
 
 
 @pytest.fixture(scope='module')
@@ -30,4 +31,5 @@ def test_new_tool_is_registered_documented_and_described(name, tools):
 def test_every_new_tool_maps_to_an_action(tools):
     from amiga_devbench.winuae_debug import ACTIONS
     for name in NEW:
-        assert name.removeprefix('amiga_winuae_').removeprefix('amiga_') in ACTIONS
+        if 'walkthrough' not in name:                    # the walkthrough tools are not debugger actions
+            assert name.removeprefix('amiga_winuae_').removeprefix('amiga_') in ACTIONS

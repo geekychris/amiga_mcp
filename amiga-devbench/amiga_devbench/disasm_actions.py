@@ -216,7 +216,12 @@ async def _coverage(d: WinuaeDebugger, operation: Any = 'status', seconds: Any =
     into the coverage file (sampled, so best effort); status; clear."""
     if operation not in ('capture', 'status', 'clear'):
         raise DebugError('operation must be capture, status or clear')
-    image, note = await load_image(d, dict(args, live=False) if not args.get('live') else args)
+    if boolean(args.get('live', False), 'live'):        # the program is running: do not read its memory, only bound it
+        start = _address(args.get('address', 0), 'address')
+        size = integer(args.get('length', 0x10000), 'length', LIVE_MAX, 2)
+        image, note = di.Image([di.Segment(start, bytes(size))], 'live'), STORE / 'live.disasm.json'
+    else:
+        image, note = await load_image(d, args)
     cov = _coverage_path(note)
     if cov is None:
         raise DebugError('This image has no coverage file')

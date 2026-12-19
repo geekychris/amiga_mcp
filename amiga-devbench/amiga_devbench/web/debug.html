@@ -11,6 +11,8 @@
   <a href="/" class="home" title="Back to the DevBench">&larr; DevBench</a>
   <h1>68k Debugger</h1>
   <a href="/disasm" class="home" title="Whole-memory disassembler">Disassembler</a>
+  <span id="walkthroughBox" style="display:none"><select data-testid="walkthrough-game"></select>
+    <button type="button" data-testid="watch-walkthrough">Watch walkthrough</button></span>
   <span id="status" class="status" data-testid="status">disconnected</span>
   <span id="error" class="error" data-testid="error"></span>
 </header>
@@ -74,5 +76,6 @@
   </section>
 </main>
 <script src="/static/debug.js"></script>
+<script src="/static/walkthrough.js"></script>
 </body>
 </html>
