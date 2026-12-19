@@ -529,3 +529,63 @@ def register_winuae_tools(mcp):
     async def amiga_winuae_rewind_status() -> dict:
         """Whether the snapshot journal is on, how many states it holds and their PCs."""
         return await call('rewind_status')
+
+    # ─── Whole-memory disassembler (disasm_actions, disasm_image) ───
+
+    @mcp.tool()
+    async def amiga_disasm_range(file: str | None = None, upload: str | None = None, live: bool = False,
+                                 address: int | None = None, length: int | None = None,
+                                 load_address: int | None = None, base: int | None = None,
+                                 start: int | None = None, count: int = 200, trace: bool = True) -> dict:
+        """Disassemble a whole image as classified code and data with labels, xrefs counts, LVO and
+        custom-register names. The image is a Hunk executable (file, laid out at base, default 0x10000),
+        a raw dump (file or upload with load_address) or live memory (live=true with address and
+        length; needs a connected WinUAE). Code comes from manual regions, then the executed-address
+        trace (amiga_disasm_coverage), then static descent from the entry points."""
+        return await call('disasm_range', file=file, upload=upload, live=live or None, address=address,
+                          length=length, load_address=load_address, base=base, start=start, count=count,
+                          trace=trace)
+
+    @mcp.tool()
+    async def amiga_disasm_xrefs(address: int, file: str | None = None, upload: str | None = None,
+                                 live: bool = False, length: int | None = None, load_address: int | None = None,
+                                 base: int | None = None) -> dict:
+        """Cross-references to an address (call, jump, branch, read, abs, imm, pointer, table). A
+        mid-instruction address refers to its instruction. The image is chosen as for amiga_disasm_range
+        (for live, address is also where memory is read from; pass the image base as base)."""
+        return await call('disasm_xrefs', address=address, file=file, upload=upload, live=live or None,
+                          length=length, load_address=load_address, base=base)
+
+    @mcp.tool()
+    async def amiga_disasm_annotate(file: str | None = None, upload: str | None = None, live: bool = False,
+                                    address: int | None = None, length: int | None = None,
+                                    load_address: int | None = None, base: int | None = None,
+                                    labels: dict | None = None, comments: dict | None = None,
+                                    regions: list[dict] | None = None, entries: list | None = None) -> dict:
+        """Save labels ({"1000": "main"}; an empty name removes one), comments, manual regions
+        ([{start, end, type: code|data|text|word|long|pointer|auto}]) and entry points to the image's
+        disasm.json (locked and atomic). Manual regions beat the trace and static analysis."""
+        return await call('disasm_annotate', file=file, upload=upload, live=live or None, address=address,
+                          length=length, load_address=load_address, base=base, labels=labels,
+                          comments=comments, regions=regions, entries=entries)
+
+    @mcp.tool()
+    async def amiga_disasm_export(file: str | None = None, upload: str | None = None, live: bool = False,
+                                  address: int | None = None, length: int | None = None,
+                                  load_address: int | None = None, base: int | None = None,
+                                  write_to: str | None = None, verify: bool = True) -> dict:
+        """Export the image as vasm Motorola-syntax source. When vasmm68k_mot (or the
+        amigadev/crosstools image) is available every segment is re-assembled and compared byte for
+        byte; instructions that would change become dc.w and are counted in the report."""
+        return await call('disasm_export', file=file, upload=upload, live=live or None, address=address,
+                          length=length, load_address=load_address, base=base, write_to=write_to, verify=verify)
+
+    @mcp.tool()
+    async def amiga_disasm_coverage(operation: Literal['status', 'capture', 'clear'] = 'status', seconds: float = 10,
+                                    file: str | None = None, upload: str | None = None,
+                                    load_address: int | None = None, base: int | None = None) -> dict:
+        """Execution coverage for the disassembler. capture polls WinUAE's PC history for seconds
+        while the program runs and merges the addresses into the image's coverage file (sampled, so
+        best effort); status and clear. Coverage turns reachable-only-at-run-time code into code."""
+        return await call('disasm_coverage', operation=operation, seconds=int(seconds), file=file, upload=upload,
+                          load_address=load_address, base=base)
