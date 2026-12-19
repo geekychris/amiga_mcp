@@ -171,6 +171,52 @@ class Analysis:
         result['locations'] = found
         return result
 
+    def lines(self):
+        """The whole line table as [runtime address, line, file, end] rows.
+        Rows whose address has no unique mapping are left out."""
+        files, index, rows = [], {}, []
+        for cu in self.units:
+            program = self.dwarf.line_program_for_CU(cu)
+            if not program:
+                continue
+            entries = program.get_entries()
+            if len(entries) > 200000 or len(rows) > 200000:
+                raise ValueError('Line-table budget exceeded')
+            version5 = program.header['version'] >= 5
+            names = program.header['file_entry']
+            dirs = program.header['include_directory']
+            top = cu.get_top_DIE().attributes.get('DW_AT_comp_dir')
+            comp = top.value.decode('utf-8', 'replace') if top else ''
+
+            def file_id(number):
+                position = number if version5 else number - 1
+                if not 0 <= position < len(names):
+                    raise ValueError('Invalid source file index')
+                item = names[position]
+                directory = comp
+                if version5 or item.dir_index:
+                    where = (item.dir_index or 0) if version5 else item.dir_index - 1
+                    if not 0 <= where < len(dirs):
+                        raise ValueError('Invalid source directory index')
+                    directory = dirs[where].decode('utf-8', 'replace')
+                key = (directory, item.name.decode('utf-8', 'replace'))
+                if key not in index:
+                    index[key] = len(files)
+                    files.append({'directory': key[0], 'file': key[1]})
+                return index[key]
+
+            for entry in entries:
+                state = entry.state
+                if not state or not (state.end_sequence or state.is_stmt):
+                    continue
+                try:
+                    address = self.translate(state.address)
+                except ValueError:
+                    continue
+                rows.append([address, state.line, file_id(state.file), int(bool(state.end_sequence))])
+        rows.sort(key=lambda r: (r[0], r[3] == 0))   # an end row sorts before a row starting there
+        return {'files': files, 'rows': rows}
+
     def frame_rule(self, pc, regs):
         linked = self.translate(pc, True)
         entries = [e for e in self.cfi if e['initial_location'] <= linked < e['initial_location'] + e['address_range']]
@@ -489,6 +535,7 @@ def main():
     if request['action'] == 'source': result = analysis.source(request.get('address', analysis.pc))
     elif request['action'] == 'variable': result = analysis.variable(request['expression'])
     elif request['action'] == 'backtrace': result = analysis.backtrace(request.get('max_frames', 32))
+    elif request['action'] == 'lines': result = analysis.lines()
     elif request['action'] == 'functions': result = analysis.functions()
     elif request['action'] == 'sources': result = analysis.sources(request.get('addresses'))
     else: raise ValueError('Unknown DWARF action')
