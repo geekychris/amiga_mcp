@@ -47,3 +47,11 @@ def test_guide_has_sections_and_existing_images():
 def test_game_is_found_with_a_buildable_project_path():
     g = w.find_game(ROOT / 'nonexistent', 'walkthrough_demo', SAMPLE.parent)
     assert g.project == 'samples/walkthrough_demo' and g.inputs.is_file()
+
+
+def test_find_game_rejects_traversal(tmp_path):
+    import pytest
+    for bad in ('../x', 'a/b', '/etc', '..', '.hid', 'a\\b'):
+        with pytest.raises(w.WalkthroughError):
+            w.find_game(tmp_path, bad, SAMPLE.parent)
+    assert w.find_game(tmp_path / 'nonexistent', 'walkthrough_demo', SAMPLE.parent)

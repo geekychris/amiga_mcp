@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,39 @@ def store_upload(data: bytes, store: Path | None = None) -> str:
     if not path.exists():
         path.write_bytes(data)
     return sha
+
+
+def _store_name(name: Any) -> str:
+    """A bare file name (no directory, no '..', no dot-leading name) or DebugError."""
+    text = name if isinstance(name, str) else ''
+    if (not text or len(text) > 100 or text in ('.', '..') or text.startswith('.')
+            or any(c in text for c in '/\\\0') or any(ord(c) < 32 for c in text)
+            or Path(text).name != text or Path(text).is_absolute()):
+        raise DebugError('write_to must be a plain file name; it is written inside ' + str(STORE))
+    return text
+
+
+def _write_in_store(name: Any, text: str) -> Path:
+    """Write text to STORE/name atomically; a symlink is replaced, never followed."""
+    target = STORE / _store_name(name)
+    STORE.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        target.unlink()
+    tmp = STORE / f'.{target.name}.{os.getpid()}.tmp'
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o644)
+        with os.fdopen(fd, 'w') as f:
+            f.write(text)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return target
+
+
+def _note_path(path: Path) -> Path:
+    """Annotation file for a caller-given image: always inside STORE."""
+    key = hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:12]
+    return STORE / f'{key}-{path.name[:80]}.disasm.json'
 
 
 def _upload_path(upload: Any) -> Path:
@@ -80,7 +114,7 @@ async def load_image(d: WinuaeDebugger, args: dict) -> tuple[di.Image, Path | No
         note = STORE / f'{args["upload"]}.disasm.json'
     elif args.get('file'):
         path = Path(str(args['file'])).expanduser()
-        note = path.with_name(path.name + '.disasm.json')
+        note = _note_path(path)
     else:
         raise DebugError('Supply file, upload, or live=true with address and length')
     data = await read_file_async(path)
@@ -193,7 +227,10 @@ async def _annotate(d: WinuaeDebugger, labels: Any = None, comments: Any = None,
 @action('disasm_export', locked=False, stopped=False)
 async def _export(d: WinuaeDebugger, write_to: Any = None, verify: Any = True, **args: Any) -> dict:
     """Export vasm (Motorola) source. With vasm available the source is
-    re-assembled and compared byte for byte; instructions it changes become dc.w."""
+    re-assembled and compared byte for byte; instructions it changes become dc.w.
+    write_to is a bare file name, written inside STORE (never elsewhere)."""
+    if write_to:
+        _store_name(write_to)           # refuse before doing the work
     an, ann, _ = await analysis_for(d, args)
     assembler = di.find_assembler() if boolean(verify, 'verify') else None
     try:
@@ -202,8 +239,7 @@ async def _export(d: WinuaeDebugger, write_to: Any = None, verify: Any = True, *
         raise DebugError(str(e)) from None
     out = dict(report=report.as_dict(), lines=source.count('\n'))
     if write_to:
-        path = Path(str(write_to)).expanduser()
-        path.write_text(source)
+        path = _write_in_store(write_to, source)
         out['written'] = str(path)
     else:
         out['source'] = source
