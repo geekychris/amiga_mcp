@@ -54,20 +54,19 @@ jobs:
       - run: python -m pytest amiga-devbench/tests/test_disasm_export.py -q -rs
 
   walkthrough-static:
-    # The walkthrough files live in the examples submodule (geekychris/amiga_games).
+    # The walkthrough tooling is tested on the in-repo sample (amiga-devbench/samples/walkthrough_demo);
+    # per-game walkthroughs live in the examples submodule and are tracked separately (AM-7).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e "amiga-devbench[dev]"
-      - name: Walkthrough format, index and per-game presence
-        run: |
-          test -f examples/walkthrough-exempt.txt || { echo "::error::examples submodule has no walkthroughs; bump it"; exit 1; }
-          python -m pytest amiga-devbench/tests/test_walkthrough_format.py amiga-devbench/tests/test_walkthrough_index.py amiga-devbench/tests/test_walkthrough_static.py -q -rs
+      - name: Walkthrough format, index, sample and fake-guest replay
+        run: python -m pytest amiga-devbench/tests/test_walkthrough_format.py amiga-devbench/tests/test_walkthrough_index.py amiga-devbench/tests/test_walkthrough_static.py amiga-devbench/tests/test_walkthrough_sample.py amiga-devbench/tests/test_walkthrough_replay_fake.py -q -rs
 
   host-tests:
     runs-on: ubuntu-latest

@@ -1,0 +1,21 @@
+# Walkthrough of samples/walkthrough_demo. Hand-written, NOT recorded on a real emulator.
+version 1
+game walkthrough_demo
+wait 100
+caption "The demo starts and reports that it is ready"
+expect log "demo: ready" within 200
+screenshot ready
+caption "Press fire once"
+fire
+wait 10
+expect log "demo: press 1"
+caption "Press fire twice more"
+fire
+wait 10
+fire
+wait 10
+expect log "demo: press 3"
+caption "Three presses: the demo finishes"
+expect log "demo: done"
+screenshot done
+end
