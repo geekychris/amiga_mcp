@@ -1,0 +1,16 @@
+# Jenkins pr-check build for amiga_mcp. Mirrors the GitHub CI host side:
+#   pip install -e amiga-devbench[dev]; pytest amiga-devbench; make host-tests
+#
+# NOT run here (not available in a Jenkins pod, or not gated by CI):
+#   - Docker-based Amiga/retro cross builds (cc65, MADS, z88dk, sjasmplus, vasm/vbcc):
+#     no docker.sock in pr-check pods
+#   - examples/ submodule builds
+#   - emulator-driven game tests (need the emulator core)
+#   - mcp-server TypeScript type-check (no tests, not gated by CI)
+stack: generic
+commands:
+  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -e "amiga-devbench[dev]"
+  verify: . .venv/bin/activate && python -m pytest amiga-devbench -q && make host-tests
+environment:
+  env: {CC: gcc}
+  capabilities: [python-3, cpp-toolchain]
