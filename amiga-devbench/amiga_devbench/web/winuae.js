@@ -186,6 +186,7 @@
       ${button('refresh', 'Refresh CPU')}
     </div>
     <div id="wu-error" role="alert"></div>
+    <p class="wu-note">For source-level stepping, conditional breakpoints, watch expressions, hardware inspectors and reverse-step, open the <a href="/debug" target="_blank" rel="noopener">Debug page</a>.</p>
     <div class="wu-tabs">${Object.entries(subtabs).map(([key, [label]], i) => `<div data-wu-tab="${key}"${i ? '' : ' class="active"'}>${label}</div>`).join('')}</div>
     ${Object.entries(subtabs).map(([key, [, html]], i) => `<div class="wu-sub" data-wu-sub="${key}"${i ? ' hidden' : ''}>${html}</div>`).join('')}`;
   document.querySelector('.content').append(panel);

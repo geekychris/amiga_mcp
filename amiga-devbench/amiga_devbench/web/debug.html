@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AmigaDevBench Debugger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/debug.css">
+</head>
+<body>
+<header>
+  <a href="/" class="home" title="Back to the DevBench">&larr; DevBench</a>
+  <h1>68k Debugger</h1>
+  <span id="status" class="status" data-testid="status">disconnected</span>
+  <span id="error" class="error" data-testid="error"></span>
+</header>
+
+<div id="toolbar" class="toolbar">
+  <button id="btn-connect" data-testid="connect">Attach</button>
+  <button id="btn-run" data-testid="run" title="Resume (F5)">Run</button>
+  <button id="btn-pause" data-testid="pause" title="Pause (F6)">Pause</button>
+  <span class="sep"></span>
+  <button id="btn-step" data-testid="step" title="Step one instruction (F11)">Step</button>
+  <button id="btn-over" data-testid="over" title="Step over one instruction (F10)">Over</button>
+  <button id="btn-out" data-testid="out" title="Step out (Shift+F11)">Out</button>
+  <span class="sep"></span>
+  <button id="btn-line-into" data-testid="line-into" title="Next source line, into calls">Line into</button>
+  <button id="btn-line-over" data-testid="line-over" title="Next source line, over calls">Line over</button>
+  <button id="btn-run-to" data-testid="run-to" title="Run to the selected source line">Run to cursor</button>
+  <span class="sep"></span>
+  <label class="rec" title="Save a state before each step so that it can be reversed"><input type="checkbox" id="rec" data-testid="record"> Record</label>
+  <button id="btn-rewind" data-testid="rewind" title="Reverse-step: restore the newest recorded state">Rewind <span id="rewind-depth" data-testid="rewind-depth">0</span></button>
+  <label class="prog">Program <input id="prog" data-testid="program" placeholder="project name or .../program (Hunk, -g)" size="34"></label>
+</div>
+
+<main>
+  <section class="panel source">
+    <h2><span id="src-title">Source</span> <span class="hint">click a line to select, the gutter to toggle a breakpoint, Shift+click for a condition</span></h2>
+    <div id="source" class="code" data-testid="source"></div>
+  </section>
+
+  <section class="panel registers">
+    <h2>Registers</h2>
+    <div id="registers" data-testid="registers"></div>
+    <div id="flags" class="flags" data-testid="flags"></div>
+  </section>
+
+  <section class="panel stack">
+    <h2>Call stack</h2>
+    <div id="callstack" data-testid="callstack"></div>
+    <h2>Stack words</h2>
+    <div id="stack" data-testid="stack"></div>
+  </section>
+
+  <section class="panel watches">
+    <h2>Watch expressions</h2>
+    <form id="watch-form"><input id="watch-input" data-testid="watch-input" placeholder="d0 + 1, long(a7), word(_counter)"><button>Add</button></form>
+    <div id="watches" data-testid="watches"></div>
+    <h2>Breakpoints</h2>
+    <div id="breakpoints" data-testid="breakpoints"></div>
+    <div id="condition-note" data-testid="condition-note" class="note"></div>
+  </section>
+
+  <section class="panel memory">
+    <h2>Memory</h2>
+    <form id="mem-form"><input id="mem-address" data-testid="mem-address" placeholder="address or symbol, e.g. $20000, a0, _main" value="pc"><input id="mem-size" value="128" size="4"><button>Show</button></form>
+    <div id="memory" class="code" data-testid="memory"></div>
+  </section>
+
+  <section class="panel hardware">
+    <h2>Hardware</h2>
+    <div id="hw-tabs" class="tabs"></div>
+    <div id="hw" data-testid="hw"></div>
+  </section>
+</main>
+<script src="/static/debug.js"></script>
+</body>
+</html>

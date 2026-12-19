@@ -73,3 +73,5 @@ The additional [WinUAE backend](winuae-debugger.md) provides native CPU, memory,
 breakpoint, watch, chipset, checkpoint, input, process and exception controls
 through the WinUAE tab and MCP, covering everything the FS-UAE backend offers.
 It uses WinUAE's GDB server directly and works without a running guest bridge.
+
+For the WinUAE source-level debugger page (`/debug`) see [DEBUGGER.md](DEBUGGER.md).

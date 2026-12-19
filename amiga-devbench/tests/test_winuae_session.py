@@ -284,3 +284,28 @@ def test_hw_inspect_reads_the_custom_block_and_cia_without_touching_icr():
         with pytest.raises(DebugError, match='chip must be'):
             await c.call('hw_inspect', chip='bogus')
     run(test, Chips())
+
+
+def test_source_file_and_eval_expr(tmp_path):
+    async def test(c, t):
+        src = tmp_path / SRC
+        src.write_text('line1\nline2\n')
+        # the compiler's recorded directory does not exist here; the file is found beside the program
+        import shutil
+        prog = tmp_path / 'winuae_program'
+        shutil.copy(FIXTURE, prog)
+        found = await c.call('source_file', name=SRC, file=str(prog))
+        assert found['lines'] == ['line1', 'line2'] and 24 in found['code_lines'] and 2 not in found['code_lines']
+        with pytest.raises(DebugError, match='not in the program'):
+            await c.call('source_file', name='other.c', file=str(prog))
+        beside = await c.call('source_file', name=SRC, file=str(FIXTURE))     # tests/fixtures/winuae_program.c
+        assert any('long walk' in line for line in beside['lines'])
+        (tmp_path / SRC).unlink()
+        with pytest.raises(DebugError, match='not found on this host'):
+            await c.call('source_file', name=SRC, file=str(prog))
+        t.regs[0] = 6
+        assert (await c.call('eval_expr', expression='d0 * 7'))['value'] == 42
+        assert (await c.call('eval_expr', expression='walk', **PROG))['value'] == 0x210e
+        with pytest.raises(DebugError, match='Unknown symbol'):
+            await c.call('eval_expr', expression='nope')
+    run(test)
