@@ -10,7 +10,9 @@ DOCS = Path(__file__).resolve().parents[2] / 'docs'
 NEW = ['amiga_winuae_step_line', 'amiga_winuae_run_to', 'amiga_winuae_break_line', 'amiga_winuae_break_if',
        'amiga_winuae_watch_expr', 'amiga_winuae_call_stack', 'amiga_winuae_hw_inspect',
        'amiga_winuae_debug_state', 'amiga_winuae_rewind_enable', 'amiga_winuae_rewind',
-       'amiga_winuae_rewind_status']
+       'amiga_winuae_rewind_status',
+       'amiga_disasm_range', 'amiga_disasm_xrefs', 'amiga_disasm_annotate', 'amiga_disasm_export',
+       'amiga_disasm_coverage']
 
 
 @pytest.fixture(scope='module')
@@ -28,4 +30,4 @@ def test_new_tool_is_registered_documented_and_described(name, tools):
 def test_every_new_tool_maps_to_an_action(tools):
     from amiga_devbench.winuae_debug import ACTIONS
     for name in NEW:
-        assert name.removeprefix('amiga_winuae_') in ACTIONS
+        assert name.removeprefix('amiga_winuae_').removeprefix('amiga_') in ACTIONS
