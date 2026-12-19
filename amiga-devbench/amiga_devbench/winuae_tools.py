@@ -430,3 +430,102 @@ def register_winuae_tools(mcp):
         instead of guessing. The program is named as for amiga_winuae_source. Requires pause."""
         return await call('backtrace', project=project, file=file, mappings=mappings, max_frames=max_frames,
                           context=context, process=process)
+
+    # ─── Source-level debugging (winuae_session) ───
+
+    @mcp.tool()
+    async def amiga_winuae_step_line(mode: Literal['into', 'over'] = 'over', project: str | None = None,
+                                     file: str | None = None, mappings: list[dict] | None = None,
+                                     process: str | None = None, max_steps: int = 5000,
+                                     timeout: float = 20) -> dict:
+        """Run to the start of the next source line, from the DWARF line table. over runs
+        calls; into follows calls that have line info and runs the others to their return.
+        Without line info it steps one instruction and says so. Stops early at a breakpoint
+        or watch. The program is named as for amiga_winuae_source. Requires pause."""
+        return await call('step_line', mode=mode, project=project, file=file, mappings=mappings,
+                          process=process, max_steps=max_steps, timeout=timeout)
+
+    @mcp.tool()
+    async def amiga_winuae_run_to(address: str | None = None, symbol: str | None = None,
+                                  line: int | None = None, source: str | None = None,
+                                  project: str | None = None, file: str | None = None,
+                                  process: str | None = None, timeout: float = 10, wait: bool = True) -> dict:
+        """Run until an address (a number or an expression), a symbol, or a source line (with
+        source naming the file). Uses a one-shot breakpoint, removed again if another stop comes
+        first. reached says whether the target was hit. Requires pause."""
+        return await call('run_to', address=address, symbol=symbol, line=line, source=source,
+                          project=project, file=file, process=process, timeout=timeout, wait=wait)
+
+    @mcp.tool()
+    async def amiga_winuae_break_line(line: int, source: str | None = None, condition: str | None = None,
+                                      project: str | None = None, file: str | None = None,
+                                      process: str | None = None) -> Any:
+        """Set an execute breakpoint on a source line, optionally with a condition expression
+        (see amiga_winuae_break_if). Requires pause."""
+        return await call('break_line', line=line, source=source, condition=condition,
+                          project=project, file=file, process=process)
+
+    @mcp.tool()
+    async def amiga_winuae_break_if(operation: Literal['add', 'remove', 'list'] = 'add',
+                                    address: str | None = None, symbol: str | None = None,
+                                    condition: str | None = None, project: str | None = None,
+                                    file: str | None = None, process: str | None = None) -> Any:
+        """An execute breakpoint that stops only when the condition is non-zero; otherwise the CPU
+        resumes by itself. Expressions: numbers ($FF, 0xFF), d0-d7 a0-a7 pc sp sr, flags fx fn fz
+        fv fc, symbols, byte() word() long() and *e for memory, and C operators. A condition that
+        fails to evaluate stops and reports the error. Requires pause."""
+        return await call('break_if', operation=operation, address=address, symbol=symbol,
+                          condition=condition, project=project, file=file, process=process)
+
+    @mcp.tool()
+    async def amiga_winuae_watch_expr(operation: Literal['add', 'remove', 'clear', 'list', 'evaluate'] = 'list',
+                                      expression: str | None = None, id: int | None = None,
+                                      project: str | None = None, file: str | None = None,
+                                      process: str | None = None) -> dict:
+        """Expressions (as for amiga_winuae_break_if) shown at every stop. evaluate computes them
+        all now; a failing one reports its own error. add/remove/list work while running."""
+        return await call('watch_expr', operation=operation, expression=expression, id=id,
+                          project=project, file=file, process=process)
+
+    @mcp.tool()
+    async def amiga_winuae_call_stack(max_frames: int = 16, project: str | None = None,
+                                      file: str | None = None, mappings: list[dict] | None = None,
+                                      process: str | None = None) -> dict:
+        """Frames from DWARF call-frame information, or, without it, return addresses found on
+        the stack (best effort). Each frame's source field says how it was found. Requires pause."""
+        return await call('call_stack', max_frames=max_frames, project=project, file=file,
+                          mappings=mappings, process=process)
+
+    @mcp.tool()
+    async def amiga_winuae_hw_inspect(chip: Literal['all', 'paula', 'denise', 'agnus', 'sprites', 'copper',
+                                                    'blitter', 'cia'] = 'all') -> dict:
+        """Decoded custom-chip and CIA state: DMACON, INTENA/INTREQ, audio channels, BPLCON and
+        bitplane pointers, display window, sprites, Copper pointers, blitter, CIA timers. CIA
+        interrupt control registers are not read (reading clears them). Requires pause."""
+        return await call('hw_inspect', chip=chip)
+
+    @mcp.tool()
+    async def amiga_winuae_debug_state(call_stack: bool = True, project: str | None = None,
+                                       file: str | None = None, process: str | None = None) -> dict:
+        """Everything a debugger page shows at a stop: registers, flags, source location, call
+        stack, watch expressions, condition results and rewind status. Works while running
+        (returns the session status only)."""
+        return await call('debug_state', call_stack=call_stack, project=project, file=file, process=process)
+
+    @mcp.tool()
+    async def amiga_winuae_rewind_enable(enabled: bool = True, ring: int = 32) -> dict:
+        """Turn the snapshot journal on or off. While on, each host-driven step, step over, step
+        out, step line, run-to and resume first saves a savestate (ring: how many are kept).
+        Needs WinUAE checkpoint support. Memory or register writes, input and reset clear it."""
+        return await call('rewind_enable', enabled=enabled, ring=ring)
+
+    @mcp.tool()
+    async def amiga_winuae_rewind(steps: int = 1) -> dict:
+        """Reverse-step: restore the machine as it was before the last host-driven run-control
+        operation (steps goes further back). Needs Record on (amiga_winuae_rewind_enable)."""
+        return await call('rewind', steps=steps)
+
+    @mcp.tool()
+    async def amiga_winuae_rewind_status() -> dict:
+        """Whether the snapshot journal is on, how many states it holds and their PCs."""
+        return await call('rewind_status')
