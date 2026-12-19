@@ -31,6 +31,23 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest amiga-devbench/tests/ui -q
 
+  disasm-roundtrip:
+    # Assembles the disassembler's export with vasm (from the kit's crosstools image)
+    # and requires it to reproduce the original bytes exactly.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "amiga-devbench[dev]"
+      - run: docker pull amigadev/crosstools:m68k-amigaos
+      - name: vasm must be present, otherwise the round trip would be skipped
+        run: docker run --rm amigadev/crosstools:m68k-amigaos which vasmm68k_mot
+      - run: python -m pytest amiga-devbench/tests/test_disasm_export.py -q -rs
+
   host-tests:
     runs-on: ubuntu-latest
     steps:

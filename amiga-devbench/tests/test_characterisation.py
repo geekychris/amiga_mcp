@@ -122,6 +122,9 @@ def test_mcp_tool_registration_golden():
         "amiga_winuae_debug_state", "amiga_winuae_hw_inspect", "amiga_winuae_rewind",
         "amiga_winuae_rewind_enable", "amiga_winuae_rewind_status", "amiga_winuae_run_to",
         "amiga_winuae_step_line", "amiga_winuae_watch_expr",
+        # AM-4: whole-memory disassembler
+        "amiga_disasm_range", "amiga_disasm_xrefs", "amiga_disasm_annotate", "amiga_disasm_export",
+        "amiga_disasm_coverage",
     }
     assert set(actual) - set(expected) == added, "unexpected tool additions"
     assert set(expected) - set(actual) == set(), "tools removed"

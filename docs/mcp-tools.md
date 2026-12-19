@@ -429,6 +429,11 @@ its behavior and the FS-UAE equivalents.
 | `amiga_winuae_hw_inspect` | `chip?` | Decoded Paula, Denise, Agnus, sprites, Copper, blitter and CIA state |
 | `amiga_winuae_debug_state` | `call_stack?`, `project?`, `file?` | Registers, flags, location, call stack, watches and rewind status in one call |
 | `amiga_winuae_rewind_enable` / `amiga_winuae_rewind` / `amiga_winuae_rewind_status` | `enabled?`, `ring?` / `steps?` | Snapshot journal and reverse-step; see [DEBUGGER.md](DEBUGGER.md) |
+| `amiga_disasm_range` | `file?`, `upload?`, `live?`, `address?`, `length?`, `load_address?`, `base?`, `start?`, `count?`, `trace?` | Whole-image 68k listing with code/data split, labels, LVO and custom-register names; see [DISASSEMBLER.md](DISASSEMBLER.md) |
+| `amiga_disasm_xrefs` | `address`, image selection | Cross-references to an address (call, jump, branch, read, abs, imm, pointer, table) |
+| `amiga_disasm_annotate` | `labels?`, `comments?`, `regions?`, `entries?`, image selection | Save labels, comments, manual code/data regions and entry points to `disasm.json` |
+| `amiga_disasm_export` | `write_to?`, `verify?`, image selection | vasm (Motorola) source; re-assembled and compared byte for byte when vasm is available |
+| `amiga_disasm_coverage` | `operation?`, `seconds?`, image selection | Capture executed addresses from WinUAE's PC history into the coverage file |
 
 ### REST API for fs-uae debugger
 

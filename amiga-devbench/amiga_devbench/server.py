@@ -786,6 +786,40 @@ async def api_write_memory(request: Request) -> JSONResponse:
     return JSONResponse({"status": "timeout"})
 
 
+_DISASM_OPS = ("range", "xrefs", "annotate", "export", "coverage")
+
+
+async def api_disasm(request: Request) -> JSONResponse:
+    """POST /api/disasm/<op>: the disasm_<op> debugger action (same limits and
+    same-origin check as /api/winuae/<action>)."""
+    op = request.path_params["op"]
+    if op not in _DISASM_OPS:
+        return JSONResponse({"ok": False, "error": f"Unknown disassembler operation: {op}"}, status_code=404)
+    request.path_params["action"] = "disasm_" + op
+    return await make_winuae_endpoint(winuae_debug, {"debug_run": _winuae_debug_run})(request)
+
+
+async def api_disasm_upload(request: Request) -> JSONResponse:
+    """POST /api/disasm/upload: the raw bytes of an image (up to 16 MiB); the
+    result is the id to pass as `upload` to the other operations."""
+    from urllib.parse import urlsplit
+    from .disasm_actions import store_upload
+    from .winuae_debug import DebugError
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"ok": False, "error": "Cross-origin requests are not allowed"}, status_code=403)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 16 * 1024 * 1024:
+            return JSONResponse({"ok": False, "error": "Image too large"}, status_code=413)
+        body.extend(chunk)
+    try:
+        sha = await asyncio.to_thread(store_upload, bytes(body))
+    except DebugError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "result": {"id": sha, "size": len(body)}})
+
+
 async def _winuae_debug_run(project: str = "", **args) -> dict:
     """The web panel's amiga_winuae_debug_run."""
     from .guest_paths import launch_command
@@ -1097,6 +1131,12 @@ async def serve_debug(request: Request) -> HTMLResponse:
     return HTMLResponse(page.read_text(), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
+async def serve_disasm(request: Request) -> HTMLResponse:
+    """The whole-memory 68k disassembler page (it uses only /api/disasm/*)."""
+    page = Path(__file__).parent / "web" / "disasm.html"
+    return HTMLResponse(page.read_text(), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
 async def serve_static(request: Request) -> Response:
     """Serve static files from the web directory."""
     filename = request.path_params["filename"]
@@ -1116,7 +1156,7 @@ async def serve_static(request: Request) -> Response:
 
 def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     """Create the Starlette application with MCP + Web API + static files."""
-    global _conn, _state, _event_bus, _builder, _deployer, _emulator, _config, _traffic, _plog, _dbg_state, _gdb_server, _fsuae_rpc
+    global _conn, _state, _event_bus, _builder, _deployer, _emulator, _config, _traffic, _plog, _dbg_state, _gdb_server, _fsuae_rpc, winuae_debug
 
     _state = AmigaState()
     _dbg_state = DebuggerState()
@@ -5351,6 +5391,9 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         # Native WinUAE debugger, shared with MCP tools.
         Route("/api/winuae/{action}", make_winuae_endpoint(winuae_debug, {"debug_run": _winuae_debug_run}),
               methods=["GET", "POST"]),
+        # Whole-memory disassembler: aliases of the disasm_* debugger actions
+        Route("/api/disasm/upload", api_disasm_upload, methods=["POST"]),
+        Route("/api/disasm/{op}", api_disasm, methods=["POST"]),
         # FS-UAE remote-debug RPC (patched fs-uae only; degrades gracefully)
         Route("/api/fsuae/status", api_fsuae_status, methods=["GET"]),
         Route("/api/fsuae/probe", api_fsuae_probe, methods=["POST"]),
@@ -5417,6 +5460,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         # Web UI - serve index.html at root
         Route("/", serve_index, methods=["GET"]),
         Route("/debug", serve_debug, methods=["GET"]),
+        Route("/disasm", serve_disasm, methods=["GET"]),
         Route("/static/{filename}", serve_static, methods=["GET"]),
         # MCP endpoint - mount the ASGI handler directly
         Route("/mcp", mcp_asgi_handler, methods=["GET", "POST", "DELETE"]),
