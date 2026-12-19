@@ -801,7 +801,8 @@ async def _walkthrough_launch(project: str) -> None:
 def _wire_walkthroughs(cfg: Any) -> None:
     from . import walkthrough
     root = Path(getattr(cfg, "project_root", "") or Path(__file__).resolve().parents[2])
-    walkthrough.configure(root / "examples", winuae_debug.call, _walkthrough_launch)
+    walkthrough.configure(root / "examples", winuae_debug.call, _walkthrough_launch,
+                          samples=root / "amiga-devbench" / "samples")
 
 
 def _same_origin(request: Request) -> bool:

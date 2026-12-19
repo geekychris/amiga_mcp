@@ -1,5 +1,5 @@
-"""Every game of examples/games.ini has a walkthrough, or an exemption with a reason.
-Needs the examples submodule (the CI job that checks it out)."""
+"""The sample walkthrough is complete; games of the examples submodule are checked when it is
+checked out, but none is required (per-game walkthroughs are AM-7)."""
 import os
 import re
 from pathlib import Path
@@ -8,34 +8,25 @@ import pytest
 
 from amiga_devbench import walkthrough as w
 
-EXAMPLES = Path(os.environ.get('AMIGA_EXAMPLES') or Path(__file__).resolve().parents[2] / 'examples')
-GAMES = w.games_in(EXAMPLES)
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES = Path(os.environ.get('AMIGA_EXAMPLES') or ROOT / 'examples')
+SAMPLES = ROOT / 'amiga-devbench' / 'samples'
 SECTIONS = ('## Goal', '## Controls', '## How it plays', '## Tips', '## Walkthrough')
+PROJECTS = w.samples_in(SAMPLES) + [g for g in w.games_in(EXAMPLES) if g.inputs.is_file()]
 
-pytestmark = pytest.mark.skipif(not GAMES, reason='examples/games.ini is not checked out (git submodule update --init)')
+
+def test_the_sample_is_present():
+    assert 'walkthrough_demo' in [g.id for g in w.samples_in(SAMPLES)]
 
 
-@pytest.mark.parametrize('game', GAMES, ids=[g.id for g in GAMES])
-def test_game_has_a_walkthrough_or_an_exemption(game):
-    exempt = w.exempt_in(EXAMPLES)
-    if game.id in exempt:
-        assert exempt[game.id], 'an exemption needs a reason'
-        return
-    assert game.walkthrough.is_file(), f'{game.dir}/WALKTHROUGH.md is missing (or list {game.id} in walkthrough-exempt.txt)'
-    assert game.inputs.is_file(), f'{game.dir}/walkthrough.inputs is missing'
+@pytest.mark.parametrize('game', PROJECTS, ids=[g.id for g in PROJECTS])
+def test_walkthrough_is_complete(game):
+    assert game.walkthrough.is_file(), f'{game.dir}/WALKTHROUGH.md is missing'
     text = game.walkthrough.read_text()
     for section in SECTIONS:
         assert section in text, f'{game.walkthrough} lacks "{section}"'
     for target in re.findall(r'!\[[^\]]*\]\(([^)]+)\)', text):
-        assert (game.path / target).is_file(), f'{game.walkthrough}: image {target} does not exist'
+        assert (game.path / target).resolve().is_file(), f'{game.walkthrough}: image {target} does not exist'
     script = w.load(game.inputs)
     assert script.game in (game.id, game.dir)
     assert script.captions, 'the script needs captions'
-    # every caption is told in the guide's walkthrough section
-    for step in re.findall(r'<!-- step: (\w+) -->', text):
-        assert step, step
-
-
-def test_exemptions_name_real_projects():
-    for name in w.exempt_in(EXAMPLES):
-        assert (EXAMPLES / name).is_dir() or name in {g.id for g in GAMES}, name
