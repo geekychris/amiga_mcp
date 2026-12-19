@@ -1,0 +1,15 @@
+# Jenkins pr-check build file, mirroring .github/workflows/ci.yml.
+#
+# Run in CI: amiga-devbench pytest suite and the amiga-bridge C host tests.
+# Not run in CI (no Docker in pr-check pods, examples submodule not checked out):
+#   - Docker-based m68k/OS4 cross builds (make bridge, make examples)
+#   - examples/ submodule builds and tests
+#   - emulator-driven tests (FS-UAE, WinUAE, QEMU)
+#   - mcp-server (TypeScript) build
+stack: generic
+commands:
+  setup: python3 -m venv .venv && . .venv/bin/activate && pip install -q -e "amiga-devbench[dev]"
+  verify: . .venv/bin/activate && python -m pytest amiga-devbench -q && make host-tests
+environment:
+  env: {CC: gcc}
+  capabilities: [python-3, cpp-toolchain]
