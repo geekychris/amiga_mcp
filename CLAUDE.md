@@ -262,6 +262,13 @@ Read test state through a hook of your own client rather than a variable
 name another program could also register (devbench looks variables up by
 name only).
 
+## HTTP binding and auth
+DevBench listens on 127.0.0.1 only. To listen on the LAN set `--listen ADDR` or
+`DEVBENCH_HOST=0.0.0.0`; this requires `DEVBENCH_TOKEN` (the server refuses to
+start without it) and every route then needs `Authorization: Bearer <token>`
+or `X-Devbench-Token`. Cross-origin POSTs (Origin != Host) are always refused,
+and in loopback mode so is any non-loopback Host header (DNS rebinding).
+
 ## Testing Without Emulator
 ```bash
 python3 -m amiga_devbench --simulator   # Starts with fake Amiga on TCP 1234

@@ -3032,12 +3032,20 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         key = body.get("key")
         enter = bool(body.get("enter", False))
         proc_name = body.get("process", "qemu-system-ppc")
+        if (not isinstance(proc_name, str) or not proc_name
+                or len(proc_name) > 128 or proc_name.startswith("-")
+                or any(ord(c) < 32 for c in proc_name)):
+            return JSONResponse({"error": "invalid process name"}, status_code=400)
         if not text and not key and not enter:
             return JSONResponse({"error": "provide text, key, or enter"}, status_code=400)
         try:
             subprocess.run(
-                ["osascript", "-e",
-                 f'tell application "System Events" to set frontmost of process "{proc_name}" to true'],
+                # proc_name is passed as argv, never interpolated into the script.
+                ["osascript",
+                 "-e", "on run argv",
+                 "-e", 'tell application "System Events" to set frontmost of process (item 1 of argv) to true',
+                 "-e", "end run",
+                 proc_name],
                 capture_output=True, text=True, timeout=5, check=True,
             )
         except subprocess.CalledProcessError as e:
@@ -5417,8 +5425,84 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
 
     app = Starlette(routes=routes, lifespan=lifespan)
     app.add_middleware(TrafficMiddleware)
+    # Outermost: runs before any route or other middleware.
+    app.add_middleware(
+        SecurityMiddleware,
+        token=os.environ.get("DEVBENCH_TOKEN") or None,
+        loopback_only=_is_loopback(_resolve_listen_host(args)),
+    )
 
     return app
+
+
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _is_loopback(host: str) -> bool:
+    return host in _LOOPBACK_HOSTS
+
+
+def _resolve_listen_host(args: Any) -> str:
+    """Listen address: --listen flag, else DEVBENCH_HOST, else 127.0.0.1."""
+    return (getattr(args, "listen", None)
+            or os.environ.get("DEVBENCH_HOST")
+            or "127.0.0.1")
+
+
+def _host_only(hostport: str) -> str:
+    """Strip the port from a Host header value / URL netloc."""
+    hostport = hostport.strip().lower()
+    if hostport.startswith("["):
+        return hostport[1:].split("]", 1)[0]
+    return hostport.rsplit(":", 1)[0] if hostport.count(":") == 1 else hostport
+
+
+class SecurityMiddleware:
+    """Token auth plus Host/Origin checks (pure ASGI, so SSE streams work).
+
+    - token set: every HTTP/WebSocket request needs it, as
+      ``Authorization: Bearer <token>`` or ``X-Devbench-Token``.
+    - loopback-only mode: the Host header must be a loopback name
+      (stops DNS rebinding).
+    - state-changing methods carrying an Origin header must be same-origin
+      (stops cross-site browser POSTs).
+    """
+
+    def __init__(self, app, token: str | None = None, loopback_only: bool = True):
+        self.app = app
+        self.token = token
+        self.loopback_only = loopback_only
+
+    async def _deny(self, scope, receive, send, status: int, msg: str):
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        await JSONResponse({"error": msg}, status_code=status)(scope, receive, send)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        import hmac
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1")
+                   for k, v in scope.get("headers", [])}
+        host = headers.get("host", "")
+        if self.loopback_only and not _is_loopback(_host_only(host)):
+            return await self._deny(scope, receive, send, 403, "forbidden host")
+        origin = headers.get("origin")
+        unsafe = scope["type"] == "websocket" or scope.get("method") not in (
+            "GET", "HEAD", "OPTIONS")
+        if origin is not None and unsafe:
+            from urllib.parse import urlsplit
+            if origin == "null" or urlsplit(origin).netloc.lower() != host.lower():
+                return await self._deny(scope, receive, send, 403, "cross-origin request refused")
+        if self.token:
+            supplied = headers.get("x-devbench-token", "")
+            auth = headers.get("authorization", "")
+            if auth.lower().startswith("bearer "):
+                supplied = supplied or auth[7:].strip()
+            if not hmac.compare_digest(supplied.encode(), self.token.encode()):
+                return await self._deny(scope, receive, send, 401, "missing or invalid token")
+        await self.app(scope, receive, send)
 
 
 _LEGACY_PID_FILE = "/tmp/amiga-devbench.pid"
@@ -5522,6 +5606,12 @@ def run(args: Any, cfg: DevBenchConfig | None = None) -> None:
                  "amiga_devbench.server", "amiga_devbench.protocol"):
         logging.getLogger(name).setLevel(log_level)
 
+    listen_host = _resolve_listen_host(args)
+    if not _is_loopback(listen_host) and not os.environ.get("DEVBENCH_TOKEN"):
+        raise SystemExit(
+            f"Refusing to listen on {listen_host}: set DEVBENCH_TOKEN to require "
+            "a token on every request, or bind to 127.0.0.1.")
+
     # Kill any stale instance (on this port) before starting
     _set_pid_file(effective_port)
     _kill_stale_instance()
@@ -5532,7 +5622,7 @@ def run(args: Any, cfg: DevBenchConfig | None = None) -> None:
 
     config = uvicorn.Config(
         app,
-        host="0.0.0.0",
+        host=listen_host,
         port=effective_port,
         log_level=effective_log_level.lower(),
     )
