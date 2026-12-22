@@ -295,6 +295,9 @@ The dashboard is at `http://localhost:3000/`; the MCP endpoint is
 AmigaOS 4 on port 3000 and classic 68k on port 3001. DevBench must stay
 running while clients use it.
 
+DevBench listens on 127.0.0.1 only. For LAN access, the token, and what the
+endpoints refuse, see [Network exposure and endpoint limits](SECURITY.md#network-exposure-and-endpoint-limits).
+
 An MCP client can instead run the launcher, which starts DevBench if nothing
 is listening on its port yet:
 

@@ -8,6 +8,10 @@ An image comes from one of
     file=<hunk executable>                     (or a raw dump with load_address)
     upload=<id from /api/disasm/upload>        (a raw dump or hunk, with load_address for raw)
     live=true, address=, length=               (memory read from the running WinUAE)
+
+file= is a path relative to the project root, its examples directory or the upload
+store (searched in that order). Absolute paths, '~', '..' and symlinks leading
+outside those directories are refused: the listing returns the file's bytes.
 """
 from __future__ import annotations
 
@@ -26,6 +30,33 @@ STORE = Path.home() / '.amiga-devbench' / 'disasm'
 HUNK_MAGIC = b'\x00\x00\x03\xf3'
 LIVE_MAX = 2 * 1024 * 1024
 _cache: dict[tuple, di.Analysis] = {}
+# Where file= may read from, besides STORE; the server calls configure().
+ROOTS: list[Path] = [Path(__file__).resolve().parents[2]]
+
+
+def configure(project_root: Path) -> None:
+    ROOTS[:] = [project_root, project_root / 'examples']
+
+
+def _confined(value: Any) -> tuple[Path, Path]:
+    """(path as named, resolved path) of file= inside ROOTS or STORE, or DebugError."""
+    text = str(value)
+    rule = 'file must be a relative path inside the project root, examples or uploads'
+    if text.startswith('~') or Path(text).anchor or '..' in Path(text).parts:
+        raise DebugError(rule)
+    bases = [*ROOTS, STORE]
+    try:
+        allowed = [b.resolve() for b in bases]
+        for base in bases:
+            joined = base / text
+            resolved = joined.resolve()
+            if not any(resolved.is_relative_to(a) for a in allowed):
+                raise DebugError(rule)          # a symlink leading out
+            if resolved.is_file():
+                return joined, resolved
+    except (OSError, ValueError, RuntimeError):     # RuntimeError: symlink loop
+        raise DebugError(rule) from None
+    raise DebugError('No such file under the project root, examples or uploads (file is a relative path)')
 
 
 def store_upload(data: bytes, store: Path | None = None) -> str:
@@ -113,8 +144,8 @@ async def load_image(d: WinuaeDebugger, args: dict) -> tuple[di.Image, Path | No
         path = _upload_path(args['upload'])
         note = STORE / f'{args["upload"]}.disasm.json'
     elif args.get('file'):
-        path = Path(str(args['file'])).expanduser()
-        note = _note_path(path)
+        joined, path = _confined(args['file'])
+        note = _note_path(joined)
     else:
         raise DebugError('Supply file, upload, or live=true with address and length')
     data = await read_file_async(path)

@@ -541,7 +541,10 @@ def register_winuae_tools(mcp):
         custom-register names. The image is a Hunk executable (file, laid out at base, default 0x10000),
         a raw dump (file or upload with load_address) or live memory (live=true with address and
         length; needs a connected WinUAE). Code comes from manual regions, then the executed-address
-        trace (amiga_disasm_coverage), then static descent from the entry points."""
+        trace (amiga_disasm_coverage), then static descent from the entry points.
+        file is a path relative to the project root (the examples directory and the upload store are
+        also searched); absolute paths, ~ and .. are refused. Copy the file into the project, or send
+        it to POST /api/disasm/upload and pass upload."""
         return await call('disasm_range', file=file, upload=upload, live=live or None, address=address,
                           length=length, load_address=load_address, base=base, start=start, count=count,
                           trace=trace)
