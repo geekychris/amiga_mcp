@@ -312,5 +312,35 @@ uses WinUAE's built-in GDB server. Emulator-level `amiga_fsuae_*`
 tools separately require [patched FS-UAE](https://github.com/geekychris/fsuae_remote_patch).
 Installing the Python server does not install an emulator, ROM or AmigaOS.
 
+## Running the checks
+
+Jenkins `pr-check` is the CI. It runs the commands in
+[cloudstack.build.yaml](cloudstack.build.yaml). This runs the same `setup` and
+then `verify` commands (without arguments, `cws build run` runs only `verify`):
+
+```sh
+cws build run setup verify
+```
+
+Without `cws` (needs Python 3.10+, make and a C compiler):
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate &&
+  pip install -e "amiga-devbench[dev]" &&
+  python -m pytest amiga-devbench -q -rs &&
+  make host-tests CC=gcc
+```
+
+Tests that need an optional tool are skipped, and `-rs` prints why. Set a
+switch to `1` to make that skip a failure:
+
+| Skipped tests | Needs | Switch |
+|---|---|---|
+| Disassembler export round trip | `vasmm68k_mot` on `PATH`, or Docker with the crosstools image | `REQUIRE_VASM=1` |
+| Browser tests of the web UI | `pip install -e "amiga-devbench[dev,ui]" && playwright install chromium` | `REQUIRE_UI=1` |
+| Live WinUAE tests and walkthrough replay | `WINUAE_PATH` and `WINUAE_ROM` | `REQUIRE_WINUAE=1` |
+
+---
+
 [Browse the examples](docs/examples.md) · [Architecture](docs/architecture.md) ·
 [Scripted installer](docs/installer.md) · [MIT license](LICENSE)

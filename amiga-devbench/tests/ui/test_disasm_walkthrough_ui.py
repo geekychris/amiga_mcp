@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-sync_api = pytest.importorskip('playwright.sync_api')
+from tests.require import import_or_skip, unavailable
+
+sync_api = import_or_skip('playwright.sync_api', 'REQUIRE_UI')
 
 import uvicorn  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
@@ -86,7 +88,7 @@ def browser():
         try:
             b = p.chromium.launch()
         except Exception as e:                          # no browser installed
-            pytest.skip(f'Chromium is not available: {e}')
+            unavailable('REQUIRE_UI', f'Chromium is not available: {e}')
         yield b
         b.close()
 
