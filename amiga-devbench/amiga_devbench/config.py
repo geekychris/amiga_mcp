@@ -27,7 +27,7 @@ class DevBenchConfig:
 
     # Profiles — named bundles of transport + emulator settings.
     # Keys are profile names, values are dicts with any subset of:
-    #   mode ("pty"|"tcp"), host, port, pty_path,
+    #   mode ("pty"|"tcp"|"server"), host, port, pty_path,
     #   auto_start_emulator, emulator_config, emulator_binary,
     #   deploy_dir, description
     # active_profile picks one; CLI --profile overrides.
@@ -35,6 +35,13 @@ class DevBenchConfig:
     active_profile: str = ""
 
     # Serial
+    # mode:
+    #   "pty"    — host-local pseudo-terminal for FS-UAE
+    #   "tcp"    — DevBench connects out to the Amiga's TCP serial port
+    #   "server" — client mode: DevBench LISTENS on host:port and the Amiga
+    #              dials in (`amiga-bridge CLIENT <host>:<port>`); host/port
+    #              become the bind address/port. For setups where inbound
+    #              connections to the Amiga aren't available (PPP/Roadshow).
     serial_mode: str = "tcp"
     serial_host: str = "127.0.0.1"
     serial_port: int = 1234

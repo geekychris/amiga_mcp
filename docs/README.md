@@ -10,6 +10,8 @@
 - [WinUAE and FS-UAE](winuae-and-fsuae.md): separate bridge profiles and native debugger requirements.
 - [Target setup](targets.md): local emulators, real Amigas and remote AmiKit.
 - [TCP transport](tcp-transport.md): guest network transport and serial differences.
+- [Client mode](client-mode.md): reverse TCP — the Amiga dials out to DevBench
+  for setups where inbound connections to it aren't available (PPP/RoadShow).
 - [AmigaOS 4 setup](amigaos4-setup.md) and [QEMU configuration](os4-qemu-config.md).
 - [Scripted installer](installer.md): optional automation and its settings.
 

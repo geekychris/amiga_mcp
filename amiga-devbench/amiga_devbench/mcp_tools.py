@@ -281,7 +281,7 @@ async def amiga_connect(
     port: int | None = None,
     pty_path: str | None = None,
 ) -> str:
-    """Connect to the Amiga emulator. Uses TCP mode by default. Set mode='pty' for FS-UAE PTY serial."""
+    """Connect to the Amiga emulator. Uses TCP mode by default. Set mode='pty' for FS-UAE PTY serial, or mode='server' for client mode (DevBench listens, the Amiga dials in with `amiga-bridge CLIENT <host>:<port>`)."""
     assert _conn is not None
     try:
         if _conn.connected:
@@ -295,6 +295,13 @@ async def amiga_connect(
             _conn.set_target(h, p)
             await _conn.connect()
             return f"Connected via TCP to {h}:{p}"
+        elif conn_mode == "server":
+            h = host or "0.0.0.0"
+            p = port or 1234
+            _conn.set_mode("server", host=h, port=p)
+            await _conn.connect()
+            return (f"Listening for bridge client on {h}:{p} (server mode); "
+                    f"run 'amiga-bridge CLIENT {h}:{p}' on the Amiga")
         else:
             pp = pty_path or "/tmp/amiga-serial"
             _conn.set_mode("pty", pty_path=pp)

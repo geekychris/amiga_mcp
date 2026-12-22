@@ -1054,6 +1054,10 @@ async def api_connect(request: Request) -> JSONResponse:
             host = body.get("host", "127.0.0.1")
             port = body.get("port", 1234)
             _conn.set_target(host, port)
+        elif mode == "server":
+            host = body.get("host", "0.0.0.0")
+            port = body.get("port", 1234)
+            _conn.set_mode("server", host=host, port=port)
         elif mode == "pty":
             pty_path = body.get("ptyPath", "/tmp/amiga-serial")
             _conn.set_mode("pty", pty_path=pty_path)
@@ -1231,7 +1235,10 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     # Use config if provided, fall back to args
     if cfg:
         _config = cfg
-        use_tcp = cfg.serial_mode == "tcp" or cfg.simulator
+        # "server" is TCP-family: the bridge is reached over a socket, the
+        # only difference is the connection direction (we listen, the Amiga
+        # dials in — amiga-bridge CLIENT <host>:<port>).
+        use_tcp = cfg.serial_mode in ("tcp", "server") or cfg.simulator
         serial_host = cfg.serial_host if use_tcp else None
     else:
         _config = None
@@ -1256,6 +1263,11 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
 
     if not use_tcp:
         _conn.set_mode("pty", pty_path=cfg.pty_path if cfg else args.pty_path)
+    elif cfg and cfg.serial_mode == "server" and not cfg.simulator:
+        # Client mode: DevBench binds host:port and waits for the Amiga
+        # bridge to dial in. connect() in the lifespan below starts the
+        # listener instead of dialing out.
+        _conn.set_mode("server")
 
     project_root = cfg.project_root if cfg else args.project_root
     deploy_dir = cfg.deploy_dir if cfg else args.deploy_dir
@@ -1378,9 +1390,16 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
             print(f"  MCP endpoint:  http://localhost:{_srv_port}/mcp")
             print(f"  Web UI:        http://localhost:{_srv_port}/")
             print(f"  Health check:  http://localhost:{_srv_port}/health")
-            print(f"  Mode:          {'TCP' if use_tcp else 'PTY'}")
+            _mode_label = ("SERVER" if (_config and _config.serial_mode == "server"
+                                        and not _sim_mode)
+                           else ("TCP" if use_tcp else "PTY"))
+            print(f"  Mode:          {_mode_label}")
             if use_tcp:
-                print(f"  Serial:        {_conn._host}:{_conn._port}")
+                if _mode_label == "SERVER":
+                    print(f"  Listening:     {_conn._host}:{_conn._port} "
+                          f"(Amiga dials in: amiga-bridge CLIENT ...)")
+                else:
+                    print(f"  Serial:        {_conn._host}:{_conn._port}")
             else:
                 print(f"  PTY path:      {_pty}")
             if _sim_mode:
@@ -1417,7 +1436,10 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
             # Auto-connect
             try:
                 await _conn.connect()
-                if use_tcp:
+                if _config and _config.serial_mode == "server" and not _sim_mode:
+                    logger.info("Listening for bridge client (server mode) on %s:%d",
+                                _conn._host, _conn._port)
+                elif use_tcp:
                     logger.info("Auto-connected via TCP")
                 else:
                     logger.info("PTY active: %s", _pty)

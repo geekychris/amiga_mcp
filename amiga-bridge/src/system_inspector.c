@@ -1481,7 +1481,9 @@ void sys_handle_ports(void)
  * System info: memory, CPU, exec version, VBlank frequency.
  * Format: SYSINFO|chipFree|fastFree|chipTotal|fastTotal|execVer|execRev|cpuType|vblankHz|transport
  *
- * transport is "serial" or "tcp" - the link the daemon is currently serving.
+ * transport is "serial", "tcp" or "tcp-client" - the link the daemon is
+ * currently serving ("tcp-client" = client mode, the Amiga dialed out to
+ * a host-side devbench listener).
  */
 void sys_handle_sysinfo(void)
 {
@@ -1541,6 +1543,7 @@ void sys_handle_sysinfo(void)
         (long)execRev,
         cpuType,
         (long)vblankHz,
+        (g_transport_mode == TRANSPORT_TCP_CLIENT) ? "tcp-client" :
         (g_transport_mode == TRANSPORT_TCP) ? "tcp" : "serial");
 
     protocol_send_raw(linebuf);
