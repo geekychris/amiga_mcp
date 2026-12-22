@@ -93,7 +93,7 @@ def test_endpoint_saves_only_what_the_form_changed(tmp_path):
     from amiga_devbench.server import create_app
 
     cfg, path = config(tmp_path, serial_port=5555)
-    client = TestClient(create_app(arguments(tmp_path, serial_port=5555), cfg))          # without its lifespan: nothing connects
+    client = TestClient(create_app(arguments(tmp_path, serial_port=5555), cfg), base_url="http://127.0.0.1:3000")          # without its lifespan: nothing connects
     form = client.get("/api/config").json()
     assert form["serial"]["port"] == 5555                 # the command line's value
     form["paths"]["deploy_dir"] = "/other"
