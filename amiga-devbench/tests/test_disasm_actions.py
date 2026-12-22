@@ -166,7 +166,7 @@ def test_rest_routes(tmp_path, monkeypatch):
     from amiga_devbench.server import create_app
     from tests.test_config_save import arguments
     monkeypatch.setattr(da, 'STORE', tmp_path / 'store')
-    c = TestClient(create_app(arguments(tmp_path), load_config(project_root=str(tmp_path))))
+    c = TestClient(create_app(arguments(tmp_path), load_config(project_root=str(tmp_path))), base_url="http://127.0.0.1:3000")
     up = c.post('/api/disasm/upload', content=CODE).json()['result']
     r = c.post('/api/disasm/range', json={'upload': up['id'], 'load_address': BASE, 'count': 2}).json()
     assert r['ok'] and r['result']['items'][0]['address'] == BASE

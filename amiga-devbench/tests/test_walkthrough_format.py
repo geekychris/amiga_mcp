@@ -207,7 +207,7 @@ def test_rest_routes(tmp_path):
     (tmp_path / 'examples' / 'g' / 'walkthrough.inputs').write_text('version 1\ngame g\ncaption "hi"\nwait 50\n')
     (tmp_path / 'examples' / 'walkthrough-exempt.txt').write_text('h a demo\n')
     cfg = load_config(project_root=str(tmp_path))
-    c = TestClient(create_app(arguments(tmp_path), cfg))
+    c = TestClient(create_app(arguments(tmp_path), cfg), base_url="http://127.0.0.1:3000")
     listed = c.get('/api/walkthrough/list').json()['result']
     assert [(g['id'], g['has_walkthrough']) for g in listed] == [('g', True), ('h', False)]
     assert listed[0]['captions'] == ['hi'] and listed[1]['exempt'] == 'a demo'
