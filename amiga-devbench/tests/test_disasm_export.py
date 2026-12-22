@@ -6,6 +6,7 @@ import pytest
 
 from amiga_devbench import disasm, disasm_image as di
 from tests.disasm_fixture import BASE, CODE
+from tests.require import unavailable
 
 
 def export(an, assembler=None, **kw):
@@ -103,15 +104,16 @@ def _instruction_corpus():
     return bytes(out)
 
 
-@pytest.mark.skipif(di.find_assembler() is None, reason='needs vasmm68k_mot (or the crosstools Docker image)')
 def test_roundtrip_byte_identical():
+    assembler = di.find_assembler()
+    if assembler is None:
+        unavailable('REQUIRE_VASM', 'needs vasmm68k_mot (or the crosstools Docker image)')
     corpus = _instruction_corpus()
     assert len(corpus) > 4000
     images = [di.image_from_raw(CODE, BASE)]
     wide = di.image_from_raw(corpus, BASE)
     ann = di.Annotations(None)
     ann.data['regions'] = [dict(start=f'{BASE:x}', end=f'{BASE + len(corpus):x}', type='code')]
-    assembler = di.find_assembler()
     for img, a in ((images[0], None), (wide, ann)):
         an = di.analyse(img, a)
         src, rep = di.export_vasm(an, assembler)

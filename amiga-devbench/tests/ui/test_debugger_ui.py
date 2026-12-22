@@ -8,8 +8,10 @@ import threading
 
 import pytest
 
+from tests.require import import_or_skip, unavailable
+
 pytest.importorskip('elftools')
-sync_api = pytest.importorskip('playwright.sync_api')
+sync_api = import_or_skip('playwright.sync_api', 'REQUIRE_UI')
 
 import uvicorn  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
@@ -95,7 +97,7 @@ def page(server):
         try:
             browser = p.chromium.launch()
         except Exception as exc:  # noqa: BLE001
-            pytest.skip(f'Chromium is not installed: {exc}')
+            unavailable('REQUIRE_UI', f'Chromium is not installed: {exc}')
         page = browser.new_page(viewport={'width': 1500, 'height': 950})
         page.goto(f'http://127.0.0.1:{server.port}/debug')
         yield page

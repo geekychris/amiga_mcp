@@ -18,7 +18,7 @@ GAMES = w.samples_in(SAMPLES) + [g for g in w.games_in(EXAMPLES) if g.inputs.is_
 reason = None if os.environ.get('WINUAE_PATH') else 'WINUAE_PATH is not set'
 
 
-@pytest.mark.skipif(reason is not None, reason=reason or '')
+@pytest.mark.needs('REQUIRE_WINUAE', reason is None, reason or '')
 @pytest.mark.parametrize('game', GAMES, ids=[g.id for g in GAMES])
 def test_walkthrough_replays_to_its_end(game):
     done = subprocess.run([sys.executable, '-m', 'amiga_devbench', 'walkthrough', game.id, '--headless', '--start',
