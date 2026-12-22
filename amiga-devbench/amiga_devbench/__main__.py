@@ -38,6 +38,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="HTTP server port (default: 3000)",
     )
     parser.add_argument(
+        "--listen", type=str, default=None, metavar="ADDR",
+        help="HTTP listen address (default: 127.0.0.1, or $DEVBENCH_HOST). "
+             "Any non-loopback address (e.g. 0.0.0.0 for the LAN) requires "
+             "$DEVBENCH_TOKEN; clients then send it as 'Authorization: Bearer "
+             "<token>' or 'X-Devbench-Token'.",
+    )
+    parser.add_argument(
         "--serial-host", type=str, default=None,
         help="Amiga serial TCP host (default: from config; set to use TCP mode; "
              "in server mode this is the bind address)",
@@ -109,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "walkthrough":
+        from .walkthrough import main as walkthrough_main
+        sys.exit(walkthrough_main(sys.argv[2:]))
     args = build_parser().parse_args()
 
     # Load config and apply CLI overrides

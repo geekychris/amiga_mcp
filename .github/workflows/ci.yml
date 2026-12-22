@@ -18,6 +18,56 @@ jobs:
       - run: pip install -e "amiga-devbench[dev]"
       - run: python -m pytest amiga-devbench -q
 
+  debugger-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "amiga-devbench[dev,ui]"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest amiga-devbench/tests/ui -q
+
+  disasm-roundtrip:
+    # Assembles the disassembler's export with vasm (built from a pinned source commit)
+    # and requires it to reproduce the original bytes exactly.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "amiga-devbench[dev]"
+      - name: Build vasmm68k_mot (pinned commit of github.com/Leffmann/vasm, the build the round trip was verified with)
+        run: |
+          git clone https://github.com/Leffmann/vasm /tmp/vasm
+          git -C /tmp/vasm checkout 685a87e5ed14285350ccdb6581c9771bc8df6c7d
+          make -C /tmp/vasm CPU=m68k SYNTAX=mot -j2
+          echo "/tmp/vasm" >> "$GITHUB_PATH"
+      - name: vasm must be present, otherwise the round trip would be skipped
+        run: vasmm68k_mot | head -2
+      - run: python -m pytest amiga-devbench/tests/test_disasm_export.py -q -rs
+
+  walkthrough-static:
+    # The walkthrough tooling is tested on the in-repo sample (amiga-devbench/samples/walkthrough_demo);
+    # per-game walkthroughs live in the examples submodule and are tracked separately (AM-7).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "amiga-devbench[dev]"
+      - name: Walkthrough format, index, sample and fake-guest replay
+        run: python -m pytest amiga-devbench/tests/test_walkthrough_format.py amiga-devbench/tests/test_walkthrough_index.py amiga-devbench/tests/test_walkthrough_static.py amiga-devbench/tests/test_walkthrough_sample.py amiga-devbench/tests/test_walkthrough_replay_fake.py -q -rs
+
   host-tests:
     runs-on: ubuntu-latest
     steps:

@@ -424,3 +424,17 @@ controls and run control, plus sub-tabs for CPU and breakpoints, memory, the
 chipset, state snapshots and symbols, watches and stops, guest input, and
 files and disks. Its `[winuae_debug]` settings are not in the config editor;
 edit `devbench.toml` and restart DevBench.
+
+## Debug page
+
+`/debug` is a standalone 68k source-level debugger for WinUAE; see [DEBUGGER.md](DEBUGGER.md).
+
+## Separate pages
+
+| Page | What | Doc |
+|------|------|-----|
+| `/debug` | 68k source-level debugger for WinUAE | [DEBUGGER.md](DEBUGGER.md) |
+| `/disasm` | Whole-memory disassembler: code/data split, xrefs, annotations, vasm export | [DISASSEMBLER.md](DISASSEMBLER.md) |
+
+The header (and `/debug`) also has a **Watch walkthrough** button: pick a game, and the DevBench launches it on WinUAE and
+replays its captioned input script ([WALKTHROUGHS.md](WALKTHROUGHS.md)).

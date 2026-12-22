@@ -273,6 +273,7 @@ TypeScript project and `amiga-debug-lib/` are deprecated.
 | Connect an emulator or physical Amiga | [Target setup](docs/targets.md) |
 | Set up AmigaOS 4.1 on QEMU | [AmigaOS 4 setup](docs/amigaos4-setup.md) |
 | Use WinUAE native debugging | [WinUAE debugger](docs/winuae-debugger.md) |
+| Debug 68k at source level, disassemble memory, watch a game walkthrough | [DEBUGGER.md](docs/DEBUGGER.md), [DISASSEMBLER.md](docs/DISASSEMBLER.md), [WALKTHROUGHS.md](docs/WALKTHROUGHS.md) |
 | Choose between guest and emulator debugging | [Debugger guide](docs/debuggers.md) |
 | Automate the install | [Scripted installer](docs/installer.md) |
 | See every MCP tool | [MCP tools](docs/mcp-tools.md) |
@@ -294,6 +295,9 @@ The dashboard is at `http://localhost:3000/`; the MCP endpoint is
 AmigaOS 4 on port 3000 and classic 68k on port 3001. DevBench must stay
 running while clients use it.
 
+DevBench listens on 127.0.0.1 only. For LAN access, the token, and what the
+endpoints refuse, see [Network exposure and endpoint limits](SECURITY.md#network-exposure-and-endpoint-limits).
+
 An MCP client can instead run the launcher, which starts DevBench if nothing
 is listening on its port yet:
 
@@ -307,6 +311,36 @@ Most guest tools work through the bridge. Native [WinUAE debugging](docs/winuae-
 uses WinUAE's built-in GDB server. Emulator-level `amiga_fsuae_*`
 tools separately require [patched FS-UAE](https://github.com/geekychris/fsuae_remote_patch).
 Installing the Python server does not install an emulator, ROM or AmigaOS.
+
+## Running the checks
+
+Jenkins `pr-check` is the CI. It runs the commands in
+[cloudstack.build.yaml](cloudstack.build.yaml). This runs the same `setup` and
+then `verify` commands (without arguments, `cws build run` runs only `verify`):
+
+```sh
+cws build run setup verify
+```
+
+Without `cws` (needs Python 3.10+, make and a C compiler):
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate &&
+  pip install -e "amiga-devbench[dev]" &&
+  python -m pytest amiga-devbench -q -rs &&
+  make host-tests CC=gcc
+```
+
+Tests that need an optional tool are skipped, and `-rs` prints why. Set a
+switch to `1` to make that skip a failure:
+
+| Skipped tests | Needs | Switch |
+|---|---|---|
+| Disassembler export round trip | `vasmm68k_mot` on `PATH`, or Docker with the crosstools image | `REQUIRE_VASM=1` |
+| Browser tests of the web UI | `pip install -e "amiga-devbench[dev,ui]" && playwright install chromium` | `REQUIRE_UI=1` |
+| Live WinUAE tests and walkthrough replay | `WINUAE_PATH` and `WINUAE_ROM` | `REQUIRE_WINUAE=1` |
+
+---
 
 [Browse the examples](docs/examples.md) · [Architecture](docs/architecture.md) ·
 [Scripted installer](docs/installer.md) · [MIT license](LICENSE)

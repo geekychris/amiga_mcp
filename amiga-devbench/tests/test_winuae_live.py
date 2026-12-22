@@ -20,7 +20,7 @@ from amiga_devbench.winuae_debug import DebugError, WinuaeDebugger
 
 EXE, ROM = os.environ.get('WINUAE_PATH'), os.environ.get('WINUAE_ROM')
 CPU = os.environ.get('WINUAE_CPU_MODEL', '68020')
-pytestmark = pytest.mark.skipif(not (EXE and ROM), reason='set WINUAE_PATH and WINUAE_ROM for live WinUAE tests')
+pytestmark = pytest.mark.needs('REQUIRE_WINUAE', bool(EXE and ROM), 'set WINUAE_PATH and WINUAE_ROM for live WinUAE tests')
 
 # 10000 moveq #1,d0 / 10002 addq.l #1,d1 / 10004 bsr.w 1000c / 10008 bra.s 10000
 # 1000a nop / 1000c addq.l #1,d2 / 1000e rts
