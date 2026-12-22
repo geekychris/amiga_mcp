@@ -662,6 +662,12 @@
   <div class="header">
     <img src="/static/dev_bench_logo.png" alt="AmigaDevBench" onclick="showAbout()" title="About AmigaDevBench" style="height:96px;cursor:pointer;">
     <button onclick="showAbout()" style="background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;margin-left:4px;" title="About">About</button>
+    <a href="/debug" target="_blank" rel="noopener" id="debugLink" style="border:1px solid var(--border);color:var(--text-dim);border-radius:4px;padding:2px 8px;font-size:10px;margin-left:4px;text-decoration:none;" title="Open the 68k source-level debugger (WinUAE)">Debug</a>
+    <a href="/disasm" target="_blank" rel="noopener" id="disasmLink" style="border:1px solid var(--border);color:var(--text-dim);border-radius:4px;padding:2px 8px;font-size:10px;margin-left:4px;text-decoration:none;" title="Open the whole-memory 68k disassembler">Disasm</a>
+    <span id="walkthroughBox" style="display:none;margin-left:6px;font-size:10px;" title="Replay a game's captioned walkthrough on WinUAE">
+      <select data-testid="walkthrough-game" style="font-size:10px;max-width:130px;"></select>
+      <button type="button" data-testid="watch-walkthrough" style="font-size:10px;padding:2px 8px;">Watch walkthrough</button>
+    </span>
     <div class="platform-label" id="platformLabel" title="Which Amiga this devbench drives (the active profile's arch)">
       <span class="platform-name" id="platformName">Amiga</span>
       <span class="platform-sub" id="platformSub">--</span>
@@ -7573,5 +7579,6 @@ function dbgHandleSSE(event, data) {
 }
 </script>
 <script src="/static/winuae.js"></script>
+<script src="/static/walkthrough.js"></script>
 </body>
 </html>

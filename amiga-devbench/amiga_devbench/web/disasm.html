@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AmigaDevBench Disassembler</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/debug.css">
+<style>
+  main.dis { display:block; padding:8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:6px 12px; border-bottom:1px solid var(--border); }
+  table.listing { border-collapse:collapse; width:100%; font:12px/1.35 ui-monospace, Menlo, Consolas, monospace; }
+  table.listing td { padding:0 8px; white-space:pre; vertical-align:top; }
+  tr.item:hover { background:#252a35; } tr.item.sel { background:var(--hit); }
+  tr.data td.text { color:#c9a86a; } tr.item .addr { color:var(--dim); } tr.item .bytes { color:#6b7385; }
+  tr.item .label { color:#7ee787; } tr.item .cmt { color:#6b9b6b; }
+  tr.src-trace .addr::after { content:" t"; color:#f2cc60; } tr.src-manual .addr::after { content:" m"; color:#4aa3ff; }
+  #xrefs a { color:var(--accent); }
+  .side { margin:8px 0; display:flex; gap:8px; } .side .panel { flex:1; max-height:220px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/" class="home">&larr; DevBench</a>
+  <h1>68k Disassembler</h1>
+  <span id="info" class="status" data-testid="info">no image</span>
+  <span id="error" class="error" data-testid="error"></span>
+</header>
+<div class="row">
+  <label>Source <select id="mode" data-testid="mode">
+    <option value="file">Hunk / raw file on this host</option><option value="upload">Upload</option><option value="live">Live memory (WinUAE)</option></select></label>
+  <input id="file" data-testid="file" size="40" placeholder="/path/to/program">
+  <input id="upfile" type="file" data-testid="upfile" style="display:none">
+  <label>Hunk base <input id="base" size="9" value="0x10000"></label>
+  <label>Load addr <input id="load" size="9" placeholder="raw only"></label>
+  <label>Live addr <input id="laddr" size="9" value="0x0"></label>
+  <label>Length <input id="llen" size="9" value="0x10000"></label>
+  <button id="load-btn" data-testid="load">Disassemble</button>
+</div>
+<div class="row">
+  <input id="goto" size="14" placeholder="address or label" data-testid="goto"><button id="goto-btn">Go</button>
+  <button id="prev">&laquo; Prev</button><button id="next" data-testid="next">Next &raquo;</button>
+  <span class="sep"></span>
+  <button id="b-label" disabled>Label&hellip;</button><button id="b-comment" disabled>Comment&hellip;</button>
+  <button id="b-code" disabled>Mark code</button><button id="b-data" disabled>Mark data</button><button id="b-text" disabled>Mark text</button>
+  <button id="b-auto" disabled>Clear mark</button><button id="b-entry" disabled>Entry point</button>
+  <span class="sep"></span>
+  <button id="b-export" data-testid="export">Export vasm</button>
+  <input id="seconds" size="3" value="10"><button id="b-cov" data-testid="coverage">Capture coverage</button>
+  <span id="cov" class="hint"></span>
+</div>
+<main class="dis">
+  <div class="panel"><table class="listing"><tbody id="listing" data-testid="listing"></tbody></table></div>
+  <div class="side">
+    <div class="panel"><h2>Cross-references <span class="hint" id="xtarget"></span></h2><div id="xrefs" class="code" data-testid="xrefs"></div></div>
+    <div class="panel"><h2>Export</h2><pre id="export" class="code" data-testid="export-out"></pre></div>
+  </div>
+</main>
+<script src="/static/disasm.js"></script>
+</body>
+</html>

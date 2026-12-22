@@ -786,6 +786,92 @@ async def api_write_memory(request: Request) -> JSONResponse:
     return JSONResponse({"status": "timeout"})
 
 
+_DISASM_OPS = ("range", "xrefs", "annotate", "export", "coverage")
+
+
+async def _walkthrough_launch(project: str) -> None:
+    """Build, deploy and start a game in the guest, then let it run."""
+    out = await _winuae_debug_run(project=project, stop_at="entry")
+    if isinstance(out, dict) and out.get("ok") is False:
+        from .walkthrough import WalkthroughError
+        raise WalkthroughError(f"Could not launch {project}: {out.get('errors') or out}")
+    await winuae_debug.call("resume")
+
+
+def _wire_walkthroughs(cfg: Any) -> None:
+    from . import walkthrough
+    root = Path(getattr(cfg, "project_root", "") or Path(__file__).resolve().parents[2])
+    walkthrough.configure(root / "examples", winuae_debug.call, _walkthrough_launch,
+                          samples=root / "amiga-devbench" / "samples")
+
+
+def _same_origin(request: Request) -> bool:
+    from urllib.parse import urlsplit
+    origin = request.headers.get("origin")
+    return not origin or urlsplit(origin).netloc == request.headers.get("host")
+
+
+async def api_walkthrough(request: Request) -> JSONResponse:
+    """/api/walkthrough/{list,status} (GET) and {play,stop} (POST)."""
+    from . import walkthrough
+    op = request.path_params["op"]
+    wants_post = op in ("play", "stop")
+    if request.method != ("POST" if wants_post else "GET") or op not in ("list", "status", "play", "stop"):
+        return JSONResponse({"ok": False, "error": "Unknown walkthrough operation or method"}, status_code=405)
+    if wants_post and not _same_origin(request):
+        return JSONResponse({"ok": False, "error": "Cross-origin requests are not allowed"}, status_code=403)
+    try:
+        if op == "list":
+            result = walkthrough.list_games()
+        elif op == "status":
+            result = walkthrough.status()
+        elif op == "stop":
+            result = walkthrough.stop()
+        else:
+            raw = await request.body()
+            args = json.loads(raw) if raw else {}
+            if not isinstance(args, dict) or not isinstance(args.get("game"), str):
+                raise walkthrough.WalkthroughError("Name the game")
+            speed = args.get("speed", 1.0)
+            if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not 0.1 <= speed <= 20:
+                raise walkthrough.WalkthroughError("speed must be a number from 0.1 to 20")
+            result = walkthrough.play(args["game"], float(speed), bool(args.get("launch", True)))
+    except (walkthrough.WalkthroughError, ValueError) as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "result": result})
+
+
+async def api_disasm(request: Request) -> JSONResponse:
+    """POST /api/disasm/<op>: the disasm_<op> debugger action (same limits and
+    same-origin check as /api/winuae/<action>)."""
+    op = request.path_params["op"]
+    if op not in _DISASM_OPS:
+        return JSONResponse({"ok": False, "error": f"Unknown disassembler operation: {op}"}, status_code=404)
+    request.path_params["action"] = "disasm_" + op
+    return await make_winuae_endpoint(winuae_debug, {"debug_run": _winuae_debug_run})(request)
+
+
+async def api_disasm_upload(request: Request) -> JSONResponse:
+    """POST /api/disasm/upload: the raw bytes of an image (up to 16 MiB); the
+    result is the id to pass as `upload` to the other operations."""
+    from urllib.parse import urlsplit
+    from .disasm_actions import store_upload
+    from .winuae_debug import DebugError
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"ok": False, "error": "Cross-origin requests are not allowed"}, status_code=403)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 16 * 1024 * 1024:
+            return JSONResponse({"ok": False, "error": "Image too large"}, status_code=413)
+        body.extend(chunk)
+    try:
+        sha = await asyncio.to_thread(store_upload, bytes(body))
+    except DebugError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "result": {"id": sha, "size": len(body)}})
+
+
 async def _winuae_debug_run(project: str = "", **args) -> dict:
     """The web panel's amiga_winuae_debug_run."""
     from .guest_paths import launch_command
@@ -1091,6 +1177,18 @@ async def serve_index(request: Request) -> HTMLResponse:
     return HTMLResponse("<h1>Web UI not found</h1>", status_code=404)
 
 
+async def serve_debug(request: Request) -> HTMLResponse:
+    """The standalone 68k debugger page (it uses only /api/winuae/*)."""
+    page = Path(__file__).parent / "web" / "debug.html"
+    return HTMLResponse(page.read_text(), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
+async def serve_disasm(request: Request) -> HTMLResponse:
+    """The whole-memory 68k disassembler page (it uses only /api/disasm/*)."""
+    page = Path(__file__).parent / "web" / "disasm.html"
+    return HTMLResponse(page.read_text(), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
 async def serve_static(request: Request) -> Response:
     """Serve static files from the web directory."""
     filename = request.path_params["filename"]
@@ -1110,7 +1208,7 @@ async def serve_static(request: Request) -> Response:
 
 def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     """Create the Starlette application with MCP + Web API + static files."""
-    global _conn, _state, _event_bus, _builder, _deployer, _emulator, _config, _traffic, _plog, _dbg_state, _gdb_server, _fsuae_rpc
+    global _conn, _state, _event_bus, _builder, _deployer, _emulator, _config, _traffic, _plog, _dbg_state, _gdb_server, _fsuae_rpc, winuae_debug
 
     _state = AmigaState()
     _dbg_state = DebuggerState()
@@ -1188,6 +1286,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     )
     winuae_debug.emulator = _emulator if getattr(_emulator, "kind", "") == "winuae" else None
     init_winuae_tools(winuae_debug)
+    _wire_walkthroughs(cfg)
 
     # FS-UAE remote-debug HTTP client (no-op against stock fs-uae)
     if cfg:
@@ -5353,6 +5452,10 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         # Native WinUAE debugger, shared with MCP tools.
         Route("/api/winuae/{action}", make_winuae_endpoint(winuae_debug, {"debug_run": _winuae_debug_run}),
               methods=["GET", "POST"]),
+        Route("/api/walkthrough/{op}", api_walkthrough, methods=["GET", "POST"]),
+        # Whole-memory disassembler: aliases of the disasm_* debugger actions
+        Route("/api/disasm/upload", api_disasm_upload, methods=["POST"]),
+        Route("/api/disasm/{op}", api_disasm, methods=["POST"]),
         # FS-UAE remote-debug RPC (patched fs-uae only; degrades gracefully)
         Route("/api/fsuae/status", api_fsuae_status, methods=["GET"]),
         Route("/api/fsuae/probe", api_fsuae_probe, methods=["POST"]),
@@ -5418,6 +5521,8 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         Route("/health", health, methods=["GET"]),
         # Web UI - serve index.html at root
         Route("/", serve_index, methods=["GET"]),
+        Route("/debug", serve_debug, methods=["GET"]),
+        Route("/disasm", serve_disasm, methods=["GET"]),
         Route("/static/{filename}", serve_static, methods=["GET"]),
         # MCP endpoint - mount the ASGI handler directly
         Route("/mcp", mcp_asgi_handler, methods=["GET", "POST", "DELETE"]),
