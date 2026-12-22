@@ -309,16 +309,14 @@ uses WinUAE's built-in GDB server. Emulator-level `amiga_fsuae_*`
 tools separately require [patched FS-UAE](https://github.com/geekychris/fsuae_remote_patch).
 Installing the Python server does not install an emulator, ROM or AmigaOS.
 
-[Browse the examples](docs/examples.md) · [Architecture](docs/architecture.md) ·
-[Scripted installer](docs/installer.md) · [MIT license](LICENSE)
-
 ## Running the checks
 
 Jenkins `pr-check` is the CI. It runs the commands in
-[cloudstack.build.yaml](cloudstack.build.yaml), and this runs the same ones:
+[cloudstack.build.yaml](cloudstack.build.yaml). This runs the same `setup` and
+then `verify` commands (without arguments, `cws build run` runs only `verify`):
 
 ```sh
-cws build run
+cws build run setup verify
 ```
 
 Without `cws` (needs Python 3.10+, make and a C compiler):
@@ -339,3 +337,7 @@ switch to `1` to make that skip a failure:
 | Browser tests of the web UI | `pip install -e "amiga-devbench[dev,ui]" && playwright install chromium` | `REQUIRE_UI=1` |
 | Live WinUAE tests and walkthrough replay | `WINUAE_PATH` and `WINUAE_ROM` | `REQUIRE_WINUAE=1` |
 
+---
+
+[Browse the examples](docs/examples.md) · [Architecture](docs/architecture.md) ·
+[Scripted installer](docs/installer.md) · [MIT license](LICENSE)

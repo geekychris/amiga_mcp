@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: MIT
 """The REQUIRE_* switches: a missing optional tool skips, or fails when required."""
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -52,3 +56,25 @@ def test_needs_marker_hook(monkeypatch):
     conftest.pytest_runtest_setup(Item(ok=True))
     with pytest.raises(pytest.fail.Exception, match=VAR):
         conftest.pytest_runtest_setup(Item(ok=False))
+
+
+NO_PLAYWRIGHT = "sys.modules['playwright.sync_api'] = None"
+NO_VASM = 'from amiga_devbench import disasm_image; disasm_image.find_assembler = lambda *a, **k: None'
+
+
+@pytest.mark.parametrize('var, hide, target', [
+    ('REQUIRE_WINUAE', '', 'tests/test_winuae_live.py'),
+    ('REQUIRE_WINUAE', '', 'tests/test_walkthrough_replay.py'),
+    ('REQUIRE_VASM', NO_VASM, 'tests/test_disasm_export.py::test_roundtrip_byte_identical'),
+    ('REQUIRE_UI', NO_PLAYWRIGHT, 'tests/ui/test_debugger_ui.py'),
+    ('REQUIRE_UI', NO_PLAYWRIGHT, 'tests/ui/test_disasm_walkthrough_ui.py'),
+])
+def test_switch_is_wired_into_the_optional_tests(var, hide, target):
+    """Run the real test files with their tool hidden: the switch must turn the skip into a failure."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('REQUIRE_', 'WINUAE_'))}
+    env[var] = '1'
+    code = f'import sys\n{hide}\nimport pytest\nsys.exit(pytest.main([{target!r}, "-q", "-p", "no:cacheprovider"]))'
+    done = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1], env=env,
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode != 0, done.stdout
+    assert f'{var}=1 but' in done.stdout, done.stdout + done.stderr
