@@ -18,6 +18,10 @@ Code: `amiga_devbench/disasm_image.py` (analysis, annotations, export) and
 | Raw dump | `file=<path>` or `upload=<id>` with `load_address=` | One segment; the entry point is the load address unless `entry=` is given. |
 | Live memory | `live=true`, `address=`, `length=` (up to 2 MiB) | Read from the connected WinUAE (the CPU must be stopped). Use it for code that is built or decrypted at run time. |
 
+`file=` is a path relative to the project root; the `examples/` directory and the upload store are
+searched next. Absolute paths, `~`, `..` and symlinks leading outside those three are refused, so
+copy a file into the project or upload it.
+
 `POST /api/disasm/upload` takes the raw bytes (up to 16 MiB) and returns an id; images are
 stored by SHA-1 under `~/.amiga-devbench/disasm/`.
 

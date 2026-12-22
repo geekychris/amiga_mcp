@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import signal
 import time
 from contextlib import asynccontextmanager
@@ -27,6 +28,7 @@ from sse_starlette.sse import EventSourceResponse
 from .builder import Builder
 from .config import DevBenchConfig
 from .deployer import Deployer
+from . import disasm_actions
 from . import file_transfer
 from .emulator import EmulatorManager, winuae_launch_args
 from .fsuae_rpc import FsuaeRpcClient
@@ -60,6 +62,13 @@ _dbg_state: DebuggerState | None = None
 _dbg_stepping = False  # True while step/next is in progress (blocks other serial commands)
 _gdb_server: GDBServer | None = None
 _fsuae_rpc: FsuaeRpcClient | None = None
+
+# Process names /api/hostkey may type into (plus the configured emulator_process).
+_EMULATOR_PROCESS = re.compile(r"qemu-system-[a-z0-9_]+|fs-uae|winuae(64)?(\.exe)?", re.I | re.A)
+
+
+def _hostkey_process_allowed(name: str, configured: str) -> bool:
+    return bool(_EMULATOR_PROCESS.fullmatch(name)) or bool(configured and name == configured)
 
 
 async def shutdown_emulator(emulator) -> None:
@@ -1258,6 +1267,9 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     _force_bridge_deploy = bool(cfg and getattr(cfg, "emulator_ssh", ""))
     _deployer = Deployer(project_root, deploy_dir, force_bridge=_force_bridge_deploy)
 
+    # Read once: POST /api/config must not be able to widen the keystroke allowlist.
+    hostkey_process = cfg.emulator_process if cfg else ""
+
     # Emulator manager. If the active profile points at a remote emulator via
     # SSH, use RemoteEmulatorController; otherwise the traditional local
     # subprocess-driven EmulatorManager for FS-UAE.
@@ -1287,6 +1299,7 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
     winuae_debug.emulator = _emulator if getattr(_emulator, "kind", "") == "winuae" else None
     init_winuae_tools(winuae_debug)
     _wire_walkthroughs(cfg)
+    disasm_actions.configure(Path(project_root or Path(__file__).resolve().parents[2]).resolve())
 
     # FS-UAE remote-debug HTTP client (no-op against stock fs-uae)
     if cfg:
@@ -3124,17 +3137,24 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
         #   text     — plain text to type; shift is handled by cliclick
         #   key      — single named key (return, esc, delete, arrow-up, ...)
         #   enter    — if true, sends kp:return after text/key
-        #   process  — target process name (default: qemu-system-ppc)
+        #   process  — target process name (default: qemu-system-ppc); only an
+        #              emulator: qemu-system-*, fs-uae, winuae or the
+        #              configured emulator_process. Anything else is refused,
+        #              because typing into e.g. Terminal is command execution.
         import subprocess
-        body = await request.json()
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "body must be a JSON object"}, status_code=400)
         text = body.get("text")
         key = body.get("key")
         enter = bool(body.get("enter", False))
         proc_name = body.get("process", "qemu-system-ppc")
-        if (not isinstance(proc_name, str) or not proc_name
-                or len(proc_name) > 128 or proc_name.startswith("-")
-                or any(ord(c) < 32 for c in proc_name)):
-            return JSONResponse({"error": "invalid process name"}, status_code=400)
+        if not isinstance(proc_name, str) or not _hostkey_process_allowed(proc_name, hostkey_process):
+            return JSONResponse({"error": "process must be an emulator (qemu-system-*, fs-uae, "
+                                          "winuae or the configured emulator_process)"}, status_code=400)
         if not text and not key and not enter:
             return JSONResponse({"error": "provide text, key, or enter"}, status_code=400)
         try:
@@ -5530,6 +5550,9 @@ def create_app(args: Any, cfg: DevBenchConfig | None = None) -> Starlette:
 
     app = Starlette(routes=routes, lifespan=lifespan)
     app.add_middleware(TrafficMiddleware)
+    # Outside TrafficMiddleware (which reads bodies), inside SecurityMiddleware
+    # (so nothing is buffered for an unauthenticated request).
+    app.add_middleware(BodyLimitMiddleware)
     # Outermost: runs before any route or other middleware.
     app.add_middleware(
         SecurityMiddleware,
@@ -5560,6 +5583,47 @@ def _host_only(hostport: str) -> str:
     if hostport.startswith("["):
         return hostport[1:].split("]", 1)[0]
     return hostport.rsplit(":", 1)[0] if hostport.count(":") == 1 else hostport
+
+
+MAX_BODY = 1024 * 1024
+
+
+class BodyLimitMiddleware:
+    """413 for request bodies over MAX_BODY (pure ASGI, so SSE streams work).
+
+    The body is read here, counting the bytes actually received (chunked, or a
+    wrong Content-Length), then replayed to the app. /api/disasm/upload is
+    exempt: it enforces its own, larger limit while streaming.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or (scope.get("method") == "POST"
+                                       and scope.get("path") == "/api/disasm/upload"):
+            return await self.app(scope, receive, send)
+        too_large = JSONResponse({"ok": False, "error": "Request body too large (limit 1 MiB)"},
+                                 status_code=413)
+        declared = dict(scope.get("headers", [])).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > MAX_BODY:
+            return await too_large(scope, receive, send)
+        body = bytearray()
+        more = True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body.extend(message.get("body", b""))
+            if len(body) > MAX_BODY:
+                return await too_large(scope, receive, send)
+            more = message.get("more_body", False)
+        pending = [{"type": "http.request", "body": bytes(body), "more_body": False}]
+
+        async def replay():
+            return pending.pop() if pending else await receive()
+
+        await self.app(scope, replay, send)
 
 
 class SecurityMiddleware:

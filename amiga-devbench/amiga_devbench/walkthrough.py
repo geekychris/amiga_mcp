@@ -31,6 +31,7 @@ import asyncio
 import configparser
 import urllib.error
 import json
+import os
 import re
 import shlex
 import time
@@ -683,13 +684,20 @@ def stop() -> dict:
 
 # ─── Command line ───
 
+def _auth_headers() -> dict[str, str]:
+    """The DevBench token header, when $DEVBENCH_TOKEN is set."""
+    token = os.environ.get('DEVBENCH_TOKEN')
+    return {'X-Devbench-Token': token} if token else {}
+
+
 def _http_call(url: str) -> Call:
     import urllib.request
 
     async def call(action: str, **args: Any) -> Any:
         def post() -> Any:
             req = urllib.request.Request(f'{url}/api/winuae/{action}', data=json.dumps(args).encode(),
-                                         headers={'Content-Type': 'application/json'}, method='POST')
+                                         method='POST',
+                                         headers={'Content-Type': 'application/json', **_auth_headers()})
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
                     body = json.loads(r.read())
@@ -704,7 +712,6 @@ def _http_call(url: str) -> Call:
 
 def main(argv: list[str]) -> int:
     import argparse
-    import os
     import subprocess
     import sys
     import urllib.request
@@ -758,7 +765,8 @@ def main(argv: list[str]) -> int:
         server = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(120):
             try:
-                urllib.request.urlopen(args.url + '/health', timeout=2)
+                health = urllib.request.Request(args.url + '/health', headers=_auth_headers())
+                urllib.request.urlopen(health, timeout=2)
                 break
             except OSError:
                 time.sleep(1)

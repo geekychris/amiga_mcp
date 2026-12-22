@@ -269,6 +269,16 @@ start without it) and every route then needs `Authorization: Bearer <token>`
 or `X-Devbench-Token`. Cross-origin POSTs (Origin != Host) are always refused,
 and in loopback mode so is any non-loopback Host header (DNS rebinding).
 
+The browser dashboard (`/`, `/debug`, `/disasm`) cannot send the token header, so
+it does not work in token mode (401). Use it on the loopback default, or reach a
+remote DevBench through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000 host`) with
+DevBench left on 127.0.0.1. API and MCP clients send the header; the walkthrough
+command line sends `DEVBENCH_TOKEN` when it is set.
+
+Endpoint limits (details in `SECURITY.md`): `/api/hostkey` types only into an
+emulator process, disassembler `file=` is confined to the project, and request
+bodies are capped at 1 MiB (`/api/disasm/upload`: 16 MiB).
+
 ## Testing Without Emulator
 ```bash
 python3 -m amiga_devbench --simulator   # Starts with fake Amiga on TCP 1234

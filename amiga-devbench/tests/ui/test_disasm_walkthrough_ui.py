@@ -73,7 +73,9 @@ def site(tmp_path_factory):
     thread = threading.Thread(target=lambda: asyncio.run(main()), daemon=True)
     thread.start()
     assert ready.wait(10)
+    roots, disasm_actions.ROOTS[:] = list(disasm_actions.ROOTS), [tmp]
     yield dict(url=f'http://127.0.0.1:{info["port"]}', program=program, emu=emu)
+    disasm_actions.ROOTS[:] = roots
     info['stop']()
     thread.join(5)
 
@@ -98,7 +100,7 @@ def page(browser):
 
 def test_disassembler_page(site, page, tmp_path):
     page.goto(f'{site["url"]}/disasm')
-    page.fill('[data-testid=file]', str(site['program']))
+    page.fill('[data-testid=file]', site['program'].name)
     page.fill('#base', hex(BASE))
     page.click('[data-testid=load]')
     rows = page.locator('[data-testid=listing] tr.item')
